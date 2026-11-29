@@ -1518,7 +1518,7 @@ test("wrong flag pick relies on option labels instead of That's-copy", () => {
   assert.equal(reveal.message, null);
 });
 
-test("wrong capital pick names the selected city and its country", () => {
+test("wrong capital pick names the selected city and the country that was asked", () => {
   const moldova = ENABLED_BY_ID.get("MDA");
   const question = {
     type: "capital_matching",
@@ -1537,7 +1537,10 @@ test("wrong capital pick names the selected city and its country", () => {
   const reveal = buildLearnWrongReveal(question, ENABLED_BY_ID, {
     selectedValue: "Chisinau",
   });
-  assert.equal(reveal.message, "Chisinau is the capital of Moldova.");
+  assert.equal(
+    reveal.message,
+    "Chisinau is the capital of Moldova. Nicosia is the capital of Cyprus."
+  );
   assert.equal(moldova?.name, "Moldova");
 });
 

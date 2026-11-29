@@ -317,7 +317,7 @@ export function buildLearnWrongReveal(
   }
 
   // Wrong capital pick: the green option already marks the right city.
-  // Teach which country the chosen capital belongs to. Runs before the
+  // Name the chosen city and the country that was asked. Runs before the
   // highlight skip so a map backdrop doesn't swallow this teaching copy.
   if (question.type === "capital_matching") {
     const option = (question.options ?? []).find(
@@ -331,9 +331,31 @@ export function buildLearnWrongReveal(
     const owner = option?.countryId
       ? allCountriesById?.get(option.countryId)
       : null;
+    const subject = allCountriesById?.get(question.countryId);
+    const correctCapital =
+      (typeof question.correctAnswer === "string" &&
+        question.correctAnswer.trim()) ||
+      subject?.capital?.trim() ||
+      "";
+    const correctLine =
+      correctCapital &&
+      subject?.name &&
+      correctCapital !== capital
+        ? `${correctCapital} is the capital of ${subject.name}.`
+        : null;
     if (capital && owner?.name) {
       return {
-        message: `${capital} is the capital of ${owner.name}.`,
+        message: [`${capital} is the capital of ${owner.name}.`, correctLine]
+          .filter(Boolean)
+          .join(" "),
+        neighborReveal: null,
+        areaCompareReveal: null,
+        landlockedReveal: null,
+      };
+    }
+    if (correctLine) {
+      return {
+        message: correctLine,
         neighborReveal: null,
         areaCompareReveal: null,
         landlockedReveal: null,
