@@ -4,11 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import FlagPrompt from "@/components/FlagPrompt";
 import { getAdjacentCountryNames } from "@/lib/adjacentCountries";
 import { cn } from "@/lib/cn";
-import { FACT_CATEGORY_LABELS, partitionCountryFacts } from "@/lib/countryFacts";
+import {
+  concealCountryName,
+  FACT_CATEGORY_LABELS,
+  partitionCountryFacts,
+} from "@/lib/countryFacts";
 import {
   buildReferenceRows,
   getReferenceVisibility,
   hasHiddenReferenceFields,
+  REFERENCE_FIELD_IDS,
 } from "@/lib/referencePanel";
 import {
   countryFactBadge,
@@ -77,7 +82,10 @@ export default function CountryLearnMorePanel({
   const visibility = getReferenceVisibility({ mode, level, revealMode });
   const rows = buildReferenceRows(country, visibility);
   const showHiddenNote = hasHiddenReferenceFields(visibility);
+  const hideCountryIdentity = visibility[REFERENCE_FIELD_IDS.COUNTRY] === "hidden";
   const { standardFacts, highlights } = partitionCountryFacts(country?.facts);
+  const factText = (text) =>
+    hideCountryIdentity && country?.name ? concealCountryName(text, country.name) : text;
 
   const countriesById = useMemo(
     () => new Map(allCountries.map((entry) => [entry.id, entry])),
@@ -194,7 +202,7 @@ export default function CountryLearnMorePanel({
           <ul className={countryReferenceFactsList}>
             {highlights.map((fact, index) => (
               <li key={`highlight-${index}`}>
-                <p className={countryReferenceHighlight}>{fact.text}</p>
+                <p className={countryReferenceHighlight}>{factText(fact.text)}</p>
               </li>
             ))}
           </ul>
@@ -209,7 +217,7 @@ export default function CountryLearnMorePanel({
                 <span className={countryFactBadge(fact.category)}>
                   {FACT_CATEGORY_LABELS[fact.category] ?? fact.category}
                 </span>
-                <span className={countryReferenceFactText}>{fact.text}</span>
+                <span className={countryReferenceFactText}>{factText(fact.text)}</span>
               </li>
             ))}
           </ul>
