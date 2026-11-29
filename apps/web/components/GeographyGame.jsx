@@ -17,7 +17,7 @@ import LearnRoundOverlay from "@/components/learn/LearnRoundOverlay";
 import { ShapeDropPlacement, DistanceRevealOverlay } from "@/components/learn/ShapeDropQuestion";
 import IdlePromptModal from "@/components/IdlePromptModal";
 import UpgradeModal from "@/components/UpgradeModal";
-import { buildLearnWrongReveal, isNeighborLearnQuestion, isShapeLearnQuestion, getNeighborIdsForQuestion, getNeighborTeachExtraCountries, classifyNeighborTeachPaint } from "@/lib/learn/wrongReveal";
+import { buildLearnWrongReveal, formatCapitalMapChoiceMessage, isNeighborLearnQuestion, isShapeLearnQuestion, getNeighborIdsForQuestion, getNeighborTeachExtraCountries, classifyNeighborTeachPaint } from "@/lib/learn/wrongReveal";
 import { formatCoastlineSubtitle } from "@/lib/learn/coastlines";
 import { resolveGuessedCountry, resolveGuessedCountryInRegion } from "@/lib/learn/resolveGuessedCountry";
 import {
@@ -546,6 +546,7 @@ export default function GeographyGame() {
   const wasPlayingRef = useRef(false);
   const roundStartTimeRef = useRef(null);
   const revealStatRecordedRef = useRef(false);
+  const correctStatRecordedRef = useRef(false);
   // Per-country mastery records captured from the round-stat responses the game
   // already makes, so milestones need no extra API calls.
   const sessionStatRecordsRef = useRef(new Map());
@@ -1095,8 +1096,11 @@ export default function GeographyGame() {
       }
     }
     const choiceIds = currentLearnQuestion?.mapConfig?.highlightIds;
+    // capital_map_choice highlights four countries but must keep the session
+    // region in frame (before the click and after the teach step).
     if (
       learnEngineActive &&
+      currentLearnQuestion?.type !== "capital_map_choice" &&
       Array.isArray(choiceIds) &&
       choiceIds.length > 1 &&
       !learnNeighborRevealActive &&
@@ -1696,6 +1700,7 @@ export default function GeographyGame() {
     wrongAttemptsRef.current = 0;
     beginRoundScoring();
     revealStatRecordedRef.current = false;
+    correctStatRecordedRef.current = false;
     roundStartTimeRef.current = Date.now();
     startRoundBoard(!isProgressiveFillLevel(session?.level ?? 0));
     setAnswerText("");
@@ -1822,6 +1827,7 @@ export default function GeographyGame() {
       const first = advanceQueue();
       wrongAttemptsRef.current = 0;
       revealStatRecordedRef.current = false;
+      correctStatRecordedRef.current = false;
       roundStartTimeRef.current = Date.now();
       setAnswerText("");
       setSpellingSuggestionText(null);
@@ -2643,6 +2649,21 @@ export default function GeographyGame() {
           }
           return;
         }
+        // Capital map choice: pause so the learner can read which country
+        // owns the named capital before the next question.
+        if (question?.type === "capital_map_choice") {
+          learnAwaitingContinueRef.current = true;
+          setLearnAwaitingContinue(true);
+          setLearnContinueMessage(
+            formatCapitalMapChoiceMessage(
+              question,
+              allCountriesById,
+              event.selectedValue
+            )
+          );
+          setFeedback(outcomeFeedback({ correct: true, secondTry }));
+          return;
+        }
         // Correct path keeps a brief pause so option/map feedback is seen.
         setFeedback(outcomeFeedback({ correct: true, secondTry }));
         advanceLearnAfterAnswer(650);
@@ -2854,10 +2875,12 @@ export default function GeographyGame() {
         setFeedback({ text: "", type: "" });
       } else if (
         question?.mapConfig?.display === "highlight" &&
-        !question?.mapConfig?.keepOverlay
+        (!question?.mapConfig?.keepOverlay ||
+          question?.type === "capital_map_choice")
       ) {
-        // Map-only continue: keep the correct country yellow, paint the guess
-        // red (if resolvable in-region), and title both on the map.
+        // Keep the correct country yellow and paint the guess red.
+        // capital_map_choice also keeps the question card (keepOverlay) so
+        // the capital pairing can sit above Continue.
         const guessed = resolveGuessedCountryInRegion(event.selectedValue, {
           allCountriesById,
           activeCountries,
@@ -3765,6 +3788,13 @@ export default function GeographyGame() {
 
   const handleCorrectRound = useCallback(
     (target) => {
+      // Guards against a second correct click/submit for the same round (e.g. a fast
+      // double-click on the still-highlighted country before scheduleNextRound advances
+      // targetCountryRef) re-recording the stat, double-counting the score, and
+      // re-scheduling the round advance.
+      if (correctStatRecordedRef.current) return;
+      correctStatRecordedRef.current = true;
+
       const attemptsBeforeCorrect = wrongAttemptsRef.current;
       // second_try_correct only when they actually got it right after a miss.
       // A second miss with no correct answer uses handleRevealRound → needed_reveal.
@@ -4601,6 +4631,7 @@ export default function GeographyGame() {
         submitDisabled={!gameActive || gamePaused || !answerText.trim()}
         showGiveUp={canGiveUp}
         onGiveUp={handleGiveUp}
+        reserveGiveUp
       />
     );
 

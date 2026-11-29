@@ -168,6 +168,40 @@ export function classifyNeighborTeachPaint({
 }
 
 /**
+ * Continue copy for "Which country has the capital X?" on the map.
+ * Always names the true pairing. A different click also names that country's
+ * capital (or just the country, when it has no capital string).
+ *
+ * @returns {string|null}
+ */
+export function formatCapitalMapChoiceMessage(
+  question,
+  allCountriesById,
+  selectedValue
+) {
+  const owner =
+    allCountriesById?.get(question?.countryId) ??
+    allCountriesById?.get(question?.correctAnswer);
+  const capital = owner?.capital?.trim();
+  const correctLine =
+    capital && owner?.name ? `${capital} is the capital of ${owner.name}.` : null;
+
+  const guessedId = typeof selectedValue === "string" ? selectedValue : null;
+  const isCorrectGuess =
+    guessedId != null &&
+    (guessedId === question?.countryId || guessedId === question?.correctAnswer);
+  const guessed =
+    guessedId && !isCorrectGuess ? allCountriesById?.get(guessedId) : null;
+  if (!guessed?.name) return correctLine;
+
+  const guessedCapital = guessed.capital?.trim();
+  const guessLine = guessedCapital
+    ? `${guessedCapital} is the capital of ${guessed.name}.`
+    : `You clicked ${guessed.name}.`;
+  return [correctLine, guessLine].filter(Boolean).join(" ");
+}
+
+/**
  * Build the continue-screen copy (and whether to paint borders on the map).
  */
 export function buildLearnWrongReveal(
@@ -307,6 +341,24 @@ export function buildLearnWrongReveal(
     }
   }
 
+  // Map capital pick: runs before the highlight skip. Real questions set
+  // display: "highlight", which would otherwise swallow this teaching copy.
+  if (question.type === "capital_map_choice") {
+    const message = formatCapitalMapChoiceMessage(
+      question,
+      allCountriesById,
+      selectedValue
+    );
+    if (message) {
+      return {
+        message,
+        neighborReveal: null,
+        areaCompareReveal: null,
+        landlockedReveal: null,
+      };
+    }
+  }
+
   // "Which country is highlighted" titles the answer on the map — don't also
   // toast "That's Malta." as a floating banner.
   if (question.mapConfig?.display === "highlight") {
@@ -352,8 +404,7 @@ export function buildLearnWrongReveal(
 
   if (
     question.type === "country_from_capital" ||
-    question.type === "capital_map_click" ||
-    question.type === "capital_map_choice"
+    question.type === "capital_map_click"
   ) {
     const owner = allCountriesById?.get(question.countryId);
     const capital = owner?.capital?.trim();
