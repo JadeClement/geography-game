@@ -1,8 +1,9 @@
 import { auth } from "@/auth";
 import { acceptFriendRequest, declineFriendRequest } from "@/lib/db";
+import { getMobileSession } from "@/lib/mobile-auth";
 
 export async function PATCH(request, { params }) {
-  const session = await auth();
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

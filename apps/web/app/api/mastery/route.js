@@ -1,9 +1,10 @@
 import { auth } from "@/auth";
 import { getCountryStatsForUser, getUserTotalSessions } from "@/lib/db";
 import { mapStatsToMasteryEntries } from "@/lib/mastery";
+import { getMobileSession } from "@/lib/mobile-auth";
 
 export async function GET(request) {
-  const session = await auth();
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

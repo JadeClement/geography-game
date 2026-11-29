@@ -2,6 +2,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -20,7 +22,12 @@ import { BinaryChoice } from "../../components/game/BinaryChoice";
 import { CountrySilhouette } from "../../components/game/CountrySilhouette";
 import { FactModal } from "../../components/game/FactModal";
 import { MultipleChoice } from "../../components/game/MultipleChoice";
+import { SessionHeader } from "../../components/game/SessionHeader";
 import { SessionMap } from "../../components/game/SessionMap";
+import {
+  PauseOverlay,
+  StopConfirmOverlay,
+} from "../../components/game/SessionOverlays";
 import { YesNo } from "../../components/game/YesNo";
 import { Button } from "../../components/ui/Button";
 import { NotificationPermissionPrompt } from "../../components/ui/NotificationPermissionPrompt";
@@ -28,12 +35,12 @@ import { StreakMilestoneOverlay } from "../../components/ui/StreakMilestoneOverl
 import { Colors, Font, Radius, Spacing } from "../../constants/theme";
 import { api } from "../../lib/api";
 import { playPronunciation } from "../../lib/audio/pronunciation";
+import { useGameTimer } from "../../lib/game/useGameTimer";
 import { haptics } from "../../lib/haptics";
 import {
+  enableNotificationsFromUser,
   getPermissionStatus,
-  getAndRegisterPushToken,
-  requestPermissionIfAppropriate,
-  scheduleStreakReminder,
+  registerPushIfPermitted,
 } from "../../lib/notifications/setup";
 import { soundManager } from "../../lib/sound";
 import {
@@ -48,6 +55,17 @@ import { writeWidgetData } from "../../lib/storage/widgetData";
 import { useSettingsStore } from "../../store/settingsStore";
 
 const STREAK_MILESTONES = [7, 14, 30, 60, 100, 365];
+
+function questionNeedsMap(q: any) {
+  if (!q) return false;
+  const mapConfig = q.mapConfig;
+  return (
+    q.answerType === "map_click" ||
+    mapConfig?.display === "highlight" ||
+    mapConfig?.display === "blank" ||
+    mapConfig?.display === "borderless"
+  );
+}
 
 export default function GameSessionScreen() {
   const params = useLocalSearchParams<{
@@ -65,6 +83,8 @@ export default function GameSessionScreen() {
   const isGo = params.source === "go";
 
   const preferredVoice = useSettingsStore((s) => s.preferredVoice);
+  const soundEnabled = useSettingsStore((s) => s.soundEnabled);
+  const setSoundEnabled = useSettingsStore((s) => s.setSoundEnabled);
 
   const [loading, setLoading] = useState(true);
   const [questions, setQuestions] = useState<any[]>([]);
@@ -81,14 +101,25 @@ export default function GameSessionScreen() {
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
   const [milestoneDays, setMilestoneDays] = useState<number | null>(null);
   const [pendingFinish, setPendingFinish] = useState(false);
+  const [streakAtStart, setStreakAtStart] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [wrongCount, setWrongCount] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
 
   const current = questions[index];
+  const timerRunning =
+    !loading && questions.length > 0 && !paused && !pendingFinish;
+  const {
+    elapsedMs,
+    pause: pauseTimer,
+    resume: resumeTimer,
+    start: startTimer,
+  } = useGameTimer(timerRunning);
 
   useEffect(() => {
-    let cancelled = false;
     soundManager.load().catch(() => {});
     return () => {
-      cancelled = true;
       soundManager.unload().catch(() => {});
     };
   }, []);
@@ -97,15 +128,18 @@ export default function GameSessionScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const [countries, mastery] = await Promise.all([
+        const [countries, mastery, streak] = await Promise.all([
           getCountriesFromCache(),
           api
             .getAllMastery()
             .catch(() => ({
               mastery: { countries: [], capitals: [], flags: [] },
             })),
+          api.getStreak().catch(() => ({ currentStreak: 0 })),
         ]);
         if (cancelled) return;
+
+        setStreakAtStart(Number(streak?.currentStreak) || 0);
 
         const byId = new Map(countries.map((c) => [c.id || c.iso3, c]));
         setCountriesById(byId);
@@ -176,34 +210,37 @@ export default function GameSessionScreen() {
         if (!cancelled) {
           setLoading(false);
           setStartedAt(Date.now());
+          startTimer();
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [gameType, mode, region]);
+  }, [gameType, mode, region, startTimer]);
 
   const finishSession = useCallback(async () => {
-    if (!isGo) {
-      router.replace("/(tabs)");
-      return;
-    }
-
     setPendingFinish(true);
 
-    let completed = Number((await getMeta("go_sessions_completed")) || "0");
+    const previousGo = Number((await getMeta("go_sessions_completed")) || "0");
+    let completed = Number(
+      (await getMeta("practice_sessions_completed")) || String(previousGo)
+    );
     completed += 1;
-    await setMeta("go_sessions_completed", String(completed));
+    await setMeta("practice_sessions_completed", String(completed));
+    if (isGo) {
+      await setMeta("go_sessions_completed", String(previousGo + 1));
+    }
 
     let hitMilestone: number | null = null;
 
     try {
       const streakRes = await api.recordSession();
       const currentStreak = streakRes?.currentStreak ?? 0;
-      const prev = Math.max(0, currentStreak - (streakRes?.recorded ? 1 : 0));
       hitMilestone =
-        STREAK_MILESTONES.find((m) => currentStreak === m && prev < m) ?? null;
+        STREAK_MILESTONES.find(
+          (m) => currentStreak === m && streakAtStart < m
+        ) ?? null;
       if (hitMilestone) haptics.success();
 
       const [mastery, weak] = await Promise.all([
@@ -241,10 +278,9 @@ export default function GameSessionScreen() {
     const shouldPrompt =
       completed === 1 && dismissed !== "1" && perm.canAsk && !perm.granted;
 
-    if (!(await getMeta("push_token_registered")) && !shouldPrompt) {
+    if (perm.granted) {
       try {
-        const granted = await requestPermissionIfAppropriate();
-        if (granted) await getAndRegisterPushToken();
+        await registerPushIfPermitted();
       } catch {
         // ignore
       }
@@ -262,7 +298,7 @@ export default function GameSessionScreen() {
     }
 
     router.replace("/(tabs)");
-  }, [isGo]);
+  }, [isGo, streakAtStart]);
 
   const leaveAfterOverlays = useCallback(() => {
     setMilestoneDays(null);
@@ -334,6 +370,12 @@ export default function GameSessionScreen() {
 
       if (current.answerType === "map_click" || via === "map") {
         correct = guess === current.countryId || guess === current.correctAnswer;
+      } else if (
+        current.answerType === "binary_choice" ||
+        current.answerType === "multiple_choice"
+      ) {
+        correct =
+          guess === current.correctAnswer || guess === current.countryId;
       } else if (current.answerType === "yes_no") {
         const expected = String(current.correctAnswer).toLowerCase();
         correct = guess.toLowerCase() === expected;
@@ -349,6 +391,8 @@ export default function GameSessionScreen() {
       setFeedback(correct ? "Correct!" : "Not quite");
       setHighlightId(correct ? current.countryId : null);
       setWrongId(correct ? null : guess);
+      if (correct) setCorrectCount((n) => n + 1);
+      else setWrongCount((n) => n + 1);
 
       if (useSettingsStore.getState().soundEnabled) {
         if (correct) await soundManager.playCorrect();
@@ -383,7 +427,7 @@ export default function GameSessionScreen() {
 
   if (!current && !pendingFinish && !showNotifPrompt && milestoneDays == null) {
     return (
-      <SafeAreaView style={styles.safe}>
+      <SafeAreaView style={styles.safePad} edges={["top", "left", "right"]}>
         <Text style={styles.prompt}>No questions available.</Text>
         <Button title="Back" onPress={() => router.back()} />
       </SafeAreaView>
@@ -393,118 +437,220 @@ export default function GameSessionScreen() {
   const country = current ? countriesById.get(current.countryId) : null;
   const resolveLabel = (value: string) =>
     countriesById.get(value)?.name || value;
+  const total = questions.length || 1;
+  const answered = correctCount + wrongCount;
+  const progress = Math.min(1, answered / total);
+  const showMap = questionNeedsMap(current);
 
-  return (
-    <SafeAreaView style={styles.safe}>
-      {current ? (
-        <>
-          <View style={styles.topRow}>
-            <Text style={styles.progress}>
-              {index + 1} / {questions.length}
-            </Text>
-            {country &&
-            current.type !== "shape_name_entry" &&
-            current.type !== "free_name_entry" ? (
-              <Pressable
-                onPress={() =>
-                  playPronunciation(
-                    country.id || country.iso3,
-                    mode === "capitals" ? "capital" : "country",
-                    preferredVoice
-                  )
-                }
-                hitSlop={8}
-              >
-                <Text style={styles.speaker}>🔊</Text>
-              </Pressable>
-            ) : null}
+  const mapConfig = current?.mapConfig;
+  const isHighlightPrompt = mapConfig?.display === "highlight";
+  const promptIds: string[] =
+    isHighlightPrompt && Array.isArray(mapConfig?.highlightIds)
+      ? mapConfig.highlightIds
+      : [];
+  const mapInteractive = current?.answerType === "map_click";
+
+  const togglePause = () => {
+    if (paused) {
+      resumeTimer();
+      setPaused(false);
+    } else {
+      pauseTimer();
+      setPaused(true);
+    }
+  };
+
+  const answerBlock =
+    current && !paused ? (
+      <>
+        {current.type === "shape_name_entry" && !showMap && (
+          <CountrySilhouette
+            countryId={current.countryId}
+            fit="aspect"
+            height={220}
+          />
+        )}
+
+        {(current.answerType === "text_entry" ||
+          current.answerType === "multi_text_entry") && (
+          <View style={styles.textWrap}>
+            <TextInput
+              style={styles.input}
+              value={text}
+              onChangeText={setText}
+              placeholder="Type your answer"
+              placeholderTextColor={Colors.text.tertiary}
+              autoCapitalize="words"
+              editable={!feedback}
+              onSubmitEditing={() => handleAnswer(text, "text")}
+            />
+            <Button
+              title="Submit"
+              onPress={() => handleAnswer(text, "text")}
+              disabled={Boolean(feedback)}
+            />
           </View>
-          <Text style={styles.prompt}>{current.prompt}</Text>
-          {current.promptSubtext ? (
-            <Text style={styles.sub}>{current.promptSubtext}</Text>
-          ) : null}
+        )}
 
-          {current.type === "shape_name_entry" && (
-            <CountrySilhouette
-              countryId={current.countryId}
-              fit="aspect"
-              height={280}
-            />
-          )}
-
-          {current.answerType === "map_click" && (
-            <SessionMap
-              region={region}
-              highlightId={highlightId}
-              wrongId={wrongId}
-              onSelect={(id) => handleAnswer(id, "map")}
-            />
-          )}
-
-          {(current.answerType === "text_entry" ||
-            current.answerType === "multi_text_entry") && (
-            <View style={styles.textWrap}>
-              <TextInput
-                style={styles.input}
-                value={text}
-                onChangeText={setText}
-                placeholder="Type your answer"
-                placeholderTextColor={Colors.text.tertiary}
-                autoCapitalize="words"
-                onSubmitEditing={() => handleAnswer(text, "text")}
-              />
-              <Button title="Submit" onPress={() => handleAnswer(text, "text")} />
-            </View>
-          )}
-
-          {current.answerType === "multiple_choice" &&
-            Array.isArray(current.options) && (
-              <MultipleChoice
-                options={current.options}
-                resolveLabel={resolveLabel}
-                variant={
-                  current.type === "shape_identification" ? "shape" : "text"
-                }
-                disabled={Boolean(feedback)}
-                onSelect={(value) => handleAnswer(value, "text")}
-              />
-            )}
-
-          {current.answerType === "yes_no" && (
-            <YesNo
+        {current.answerType === "multiple_choice" &&
+          Array.isArray(current.options) && (
+            <MultipleChoice
+              options={current.options}
+              resolveLabel={resolveLabel}
+              variant={
+                current.type === "shape_identification" ? "shape" : "text"
+              }
               disabled={Boolean(feedback)}
               onSelect={(value) => handleAnswer(value, "text")}
             />
           )}
 
-          {current.answerType === "binary_choice" &&
-            Array.isArray(current.options) &&
-            current.options.length >= 2 && (
-              <BinaryChoice
-                left={current.options[0]}
-                right={current.options[1]}
-                resolveLabel={resolveLabel}
-                disabled={Boolean(feedback)}
-                onSelect={(value) => handleAnswer(value, "text")}
-              />
-            )}
+        {current.answerType === "yes_no" && (
+          <YesNo
+            disabled={Boolean(feedback)}
+            onSelect={(value) => handleAnswer(value, "text")}
+          />
+        )}
 
-          {!["multiple_choice", "yes_no", "binary_choice"].includes(
-            current.answerType
-          ) &&
-            Array.isArray(current.options) &&
-            current.options.length > 0 && (
-              <MultipleChoice
-                options={current.options}
-                resolveLabel={resolveLabel}
-                disabled={Boolean(feedback)}
-                onSelect={(value) => handleAnswer(value, "text")}
-              />
-            )}
+        {current.answerType === "binary_choice" &&
+          Array.isArray(current.options) &&
+          current.options.length >= 2 && (
+            <BinaryChoice
+              left={current.options[0]}
+              right={current.options[1]}
+              resolveLabel={resolveLabel}
+              disabled={Boolean(feedback)}
+              onSelect={(value) => handleAnswer(value, "text")}
+            />
+          )}
 
-          {feedback ? <Text style={styles.feedback}>{feedback}</Text> : null}
-        </>
-      ) : null}
+        {!["multiple_choice", "yes_no", "binary_choice"].includes(
+          current.answerType
+        ) &&
+          Array.isArray(current.options) &&
+          current.options.length > 0 && (
+            <MultipleChoice
+              options={current.options}
+              resolveLabel={resolveLabel}
+              disabled={Boolean(feedback)}
+              onSelect={(value) => handleAnswer(value, "text")}
+            />
+          )}
+
+        {feedback ? (
+          <Text
+            style={[
+              styles.feedback,
+              feedback.startsWith("Correct")
+                ? styles.feedbackOk
+                : styles.feedbackBad,
+            ]}
+          >
+            {feedback}
+          </Text>
+        ) : null}
+      </>
+    ) : null;
+
+  return (
+    <SafeAreaView style={styles.shell} edges={["top", "left", "right"]}>
+      <SessionHeader
+        elapsedMs={elapsedMs}
+        correct={correctCount}
+        incorrect={wrongCount}
+        total={total}
+        progress={progress}
+        paused={paused}
+        soundEnabled={soundEnabled}
+        onToggleSound={() => setSoundEnabled(!soundEnabled)}
+        onTogglePause={togglePause}
+        onStop={() => {
+          pauseTimer();
+          setPaused(true);
+          setConfirmStop(true);
+        }}
+      />
+
+      <KeyboardAvoidingView
+        style={styles.stage}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        {current ? (
+          showMap ? (
+            <View style={styles.mapStage}>
+              <SessionMap
+                region={region}
+                promptIds={promptIds}
+                highlightId={highlightId}
+                wrongId={wrongId}
+                interactive={mapInteractive && !feedback}
+                onSelect={
+                  mapInteractive
+                    ? (id) => handleAnswer(id, "map")
+                    : undefined
+                }
+              />
+              <View style={styles.overlayTop} pointerEvents="box-none">
+                <View style={styles.promptCard}>
+                  <Text style={styles.promptCardText}>{current.prompt}</Text>
+                  {current.promptSubtext ? (
+                    <Text style={styles.promptCardSub}>
+                      {current.promptSubtext}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+              <View style={styles.overlayBottom} pointerEvents="box-none">
+                {answerBlock}
+              </View>
+            </View>
+          ) : (
+            <View style={styles.cardStage}>
+              <View style={styles.promptCard}>
+                <Text style={styles.promptCardText}>{current.prompt}</Text>
+                {current.promptSubtext ? (
+                  <Text style={styles.promptCardSub}>
+                    {current.promptSubtext}
+                  </Text>
+                ) : null}
+                {country &&
+                current.type !== "shape_name_entry" &&
+                current.type !== "free_name_entry" ? (
+                  <Pressable
+                    onPress={() =>
+                      playPronunciation(
+                        country.id || country.iso3,
+                        mode === "capitals" ? "capital" : "country",
+                        preferredVoice
+                      )
+                    }
+                    hitSlop={8}
+                    style={styles.speakBtn}
+                  >
+                    <Text style={styles.speakLabel}>Listen</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {answerBlock}
+            </View>
+          )
+        ) : null}
+      </KeyboardAvoidingView>
+
+      <PauseOverlay
+        visible={paused && !confirmStop}
+        onResume={togglePause}
+        onLeave={() => router.replace("/(tabs)")}
+      />
+      <StopConfirmOverlay
+        visible={confirmStop}
+        onStay={() => {
+          setConfirmStop(false);
+          resumeTimer();
+          setPaused(false);
+        }}
+        onConfirm={() => router.replace("/(tabs)")}
+      />
 
       {fact ? (
         <FactModal
@@ -543,20 +689,10 @@ export default function GameSessionScreen() {
       <NotificationPermissionPrompt
         visible={showNotifPrompt}
         onEnable={async () => {
-          const granted = await requestPermissionIfAppropriate();
-          if (granted) {
-            try {
-              await getAndRegisterPushToken();
-              const { notificationHour, notificationMinute } =
-                useSettingsStore.getState();
-              useSettingsStore.getState().setNotificationsEnabled(true);
-              await scheduleStreakReminder(
-                notificationHour,
-                notificationMinute
-              );
-            } catch {
-              // ignore
-            }
+          try {
+            await enableNotificationsFromUser();
+          } catch {
+            // ignore
           }
           leaveAfterOverlays();
         }}
@@ -576,7 +712,11 @@ export default function GameSessionScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: {
+  shell: {
+    flex: 1,
+    backgroundColor: Colors.background.primary,
+  },
+  safePad: {
     flex: 1,
     backgroundColor: Colors.background.primary,
     padding: Spacing.lg,
@@ -587,22 +727,67 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  topRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.sm,
+  stage: { flex: 1 },
+  mapStage: {
+    flex: 1,
+    position: "relative",
   },
-  progress: { color: Colors.text.tertiary },
-  speaker: { fontSize: 22 },
+  cardStage: {
+    flex: 1,
+    padding: Spacing.lg,
+    gap: Spacing.md,
+  },
+  overlayTop: {
+    position: "absolute",
+    top: Spacing.md,
+    left: Spacing.md,
+    right: Spacing.md,
+    alignItems: "center",
+    zIndex: 2,
+  },
+  overlayBottom: {
+    position: "absolute",
+    left: Spacing.md,
+    right: Spacing.md,
+    bottom: Spacing.lg,
+    zIndex: 2,
+  },
+  promptCard: {
+    alignSelf: "center",
+    maxWidth: "100%",
+    backgroundColor: "rgba(19, 38, 64, 0.88)",
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border.medium,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    alignItems: "center",
+    gap: 4,
+  },
+  promptCardText: {
+    color: Colors.text.primary,
+    fontSize: Font.md,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  promptCardSub: {
+    color: Colors.text.secondary,
+    fontSize: Font.sm,
+    textAlign: "center",
+  },
+  speakBtn: { marginTop: Spacing.xs },
+  speakLabel: {
+    color: Colors.brand.teal,
+    fontWeight: "700",
+    fontSize: Font.sm,
+  },
   prompt: {
     color: Colors.text.primary,
     fontSize: Font.lg,
     fontWeight: "800",
     marginBottom: Spacing.sm,
   },
-  sub: { color: Colors.text.secondary, marginBottom: Spacing.md },
-  textWrap: { gap: Spacing.md, marginTop: Spacing.lg },
+  textWrap: { gap: Spacing.md, marginTop: Spacing.sm },
   input: {
     backgroundColor: Colors.background.card,
     borderRadius: Radius.md,
@@ -612,10 +797,11 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
   },
   feedback: {
-    marginTop: Spacing.lg,
-    color: Colors.brand.teal,
+    marginTop: Spacing.sm,
     fontWeight: "800",
     fontSize: Font.md,
     textAlign: "center",
   },
+  feedbackOk: { color: Colors.status.correct },
+  feedbackBad: { color: Colors.status.incorrect },
 });

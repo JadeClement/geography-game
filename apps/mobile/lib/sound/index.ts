@@ -1,37 +1,29 @@
-import { Audio } from "expo-av";
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 
-let correctSound: Audio.Sound | null = null;
-let incorrectSound: Audio.Sound | null = null;
+let correctSound: AudioPlayer | null = null;
+let incorrectSound: AudioPlayer | null = null;
 let isLoaded = false;
 
 export const soundManager = {
   async load(): Promise<void> {
     if (isLoaded) return;
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS: false,
-      allowsRecordingIOS: false,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
+    await setAudioModeAsync({
+      playsInSilentMode: false,
+      allowsRecording: false,
+      shouldPlayInBackground: false,
+      shouldRouteThroughEarpiece: false,
+      interruptionMode: "duckOthers",
     });
-    const [c, i] = await Promise.all([
-      Audio.Sound.createAsync(require("../../assets/audio/correct.wav"), {
-        shouldPlay: false,
-      }),
-      Audio.Sound.createAsync(require("../../assets/audio/incorrect.wav"), {
-        shouldPlay: false,
-      }),
-    ]);
-    correctSound = c.sound;
-    incorrectSound = i.sound;
+    correctSound = createAudioPlayer(require("../../assets/audio/correct.wav"));
+    incorrectSound = createAudioPlayer(require("../../assets/audio/incorrect.wav"));
     isLoaded = true;
   },
 
   async playCorrect(): Promise<void> {
     if (!correctSound) return;
     try {
-      await correctSound.setPositionAsync(0);
-      await correctSound.playAsync();
+      await correctSound.seekTo(0);
+      correctSound.play();
     } catch {
       // ignore playback errors
     }
@@ -40,8 +32,8 @@ export const soundManager = {
   async playIncorrect(): Promise<void> {
     if (!incorrectSound) return;
     try {
-      await incorrectSound.setPositionAsync(0);
-      await incorrectSound.playAsync();
+      await incorrectSound.seekTo(0);
+      incorrectSound.play();
     } catch {
       // ignore playback errors
     }
@@ -49,8 +41,8 @@ export const soundManager = {
 
   async unload(): Promise<void> {
     try {
-      await correctSound?.unloadAsync();
-      await incorrectSound?.unloadAsync();
+      correctSound?.release();
+      incorrectSound?.release();
     } catch {
       // ignore
     }

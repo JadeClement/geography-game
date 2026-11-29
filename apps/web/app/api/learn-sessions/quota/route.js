@@ -17,13 +17,14 @@ export async function GET(request) {
   try {
     const userId = session.user.id;
     const timeZone = new URL(request.url).searchParams.get("timezone");
-    const { isPremium, localDate, cap } = await loadLearnQuotaContext(userId, timeZone);
+    const { isPremium, accessSource, localDate, cap } = await loadLearnQuotaContext(userId, timeZone);
     const usage = await getOrCreateDailyUsage(userId, localDate);
 
     return Response.json({
       sessionsUsedToday: usage.sessionCount,
       cap: isPremium ? null : cap,
       isPremium,
+      accessSource,
       sessionsRemaining: isPremium ? null : getSessionsRemaining(usage.sessionCount, cap),
     });
   } catch (error) {

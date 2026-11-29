@@ -174,5 +174,10 @@ test("apply copies the pre-state into a backup table before deleting", async () 
   assert.ok(writes.some((sql) => sql.startsWith("DELETE FROM country_stats")));
   const backupIndex = writes.findIndex((sql) => sql.startsWith("CREATE TABLE country_stats_backup_"));
   const deleteIndex = writes.findIndex((sql) => sql.startsWith("DELETE FROM country_stats"));
+  const updateIndex = writes.findIndex((sql) => sql.startsWith("UPDATE country_stats"));
   assert.ok(backupIndex >= 0 && deleteIndex > backupIndex);
+  assert.ok(
+    deleteIndex < updateIndex,
+    "must delete sibling level rows before rewriting the keeper's level"
+  );
 });

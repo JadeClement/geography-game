@@ -11,6 +11,7 @@ import {
   validateAvatarPayload,
 } from "@/lib/avatars";
 import { normalizeUsername, validateUsername } from "@/lib/usernames";
+import { getMobileSession } from "@/lib/mobile-auth";
 
 function serializeUser(user) {
   return {
@@ -22,8 +23,8 @@ function serializeUser(user) {
   };
 }
 
-export async function GET() {
-  const session = await auth();
+export async function GET(request) {
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -37,7 +38,7 @@ export async function GET() {
 }
 
 export async function PATCH(request) {
-  const session = await auth();
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

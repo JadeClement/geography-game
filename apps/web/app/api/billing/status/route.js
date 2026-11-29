@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { getUserBillingState } from "@/lib/db";
 import { getStripe, getSubscriptionPeriodEnd } from "@/lib/stripe";
-import { isPremiumActive } from "@/lib/subscription";
+import { getLearnAccessSource } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -39,8 +39,16 @@ export async function GET() {
       }
     }
 
+    const accessSource = getLearnAccessSource({
+      subscriptionStatus: status,
+      currentPeriodEnd,
+      compAccessUntil: user.compAccessUntil ?? null,
+    });
+
     return Response.json({
-      isPremium: isPremiumActive({ subscriptionStatus: status, currentPeriodEnd }),
+      isPremium: accessSource !== null,
+      accessSource,
+      compAccessUntil: accessSource === "comp" ? user.compAccessUntil : null,
       status,
       currentPeriodEnd,
       cancelAt,

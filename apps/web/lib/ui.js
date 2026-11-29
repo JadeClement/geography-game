@@ -1666,12 +1666,26 @@ export const masteryMapWrap =
 export const masteryMapCanvas = "h-full w-full";
 
 export const masteryTooltip =
-  "pointer-events-none absolute z-[5] flex min-w-40 flex-col gap-0.5 rounded-md border border-border bg-surface px-2.5 py-2 text-[0.82rem] text-text shadow-lg [&_strong]:mb-0.5 [&_strong]:text-[0.92rem]";
+  "pointer-events-none absolute z-[5] flex min-w-52 flex-col gap-0.5 rounded-md border border-border bg-surface px-2.5 py-2 text-[0.82rem] text-text shadow-lg";
+
+export const masteryTooltipHead =
+  "mb-0.5 flex items-baseline justify-between gap-3 [&_strong]:min-w-0 [&_strong]:text-[0.92rem] [&_strong]:leading-tight [&_em]:shrink-0 [&_em]:font-bold [&_em]:not-italic [&_em]:tabular-nums [&_em]:text-text";
 
 export const masteryTooltipRow =
-  "flex items-center gap-1.5 text-text-secondary [&_em]:ml-auto [&_em]:font-bold [&_em]:not-italic [&_em]:text-text";
+  "flex items-center gap-1.5 text-text-secondary [&_em]:ml-auto [&_em]:font-bold [&_em]:not-italic [&_em]:tabular-nums [&_em]:text-text";
 
 export const masteryTooltipDot = "h-[0.55rem] w-[0.55rem] rounded-full";
+
+export const masteryTooltipInfo = "group mt-1 flex w-full justify-end";
+
+export const masteryTooltipInfoTip = cn(
+  "absolute left-2 right-2 top-2 z-10 hidden flex-col rounded-sm border border-border bg-surface px-2 py-1.5 shadow-md",
+  "text-[0.72rem] font-medium leading-snug text-text-secondary",
+  "group-hover:flex group-focus-within:flex"
+);
+
+export const masteryTooltipInfoRow =
+  "flex items-center justify-between gap-3 [&_em]:font-semibold [&_em]:not-italic [&_em]:tabular-nums [&_em]:text-text";
 
 export const masteryPanel =
   "flex flex-col items-center gap-4 rounded-lg border border-border bg-surface p-5 max-md:p-4";

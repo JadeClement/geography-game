@@ -8,9 +8,11 @@ import assert from "node:assert/strict";
 
 import {
   DEFAULT_TIME_ZONE,
+  getLearnAccessSource,
   getLocalDateString,
   getSessionsRemaining,
   hasReachedDailyLimit,
+  isCompAccessActive,
   isPremiumActive,
   isValidTimeZone,
   resolveTimeZone,
@@ -116,4 +118,31 @@ test("getLocalDateString falls back to UTC for a missing or invalid zone", () =>
   assert.equal(getLocalDateString(earlyUtc, null), "2026-09-23");
   assert.equal(getLocalDateString(earlyUtc, undefined), "2026-09-23");
   assert.equal(getLocalDateString(earlyUtc, "Not/AZone"), "2026-09-23");
+});
+
+test("isCompAccessActive is true only before the expiry", () => {
+  const now = new Date("2026-11-29T12:00:00Z");
+  assert.equal(isCompAccessActive(new Date("2027-01-01T00:00:00Z"), now), true);
+  assert.equal(isCompAccessActive("2099-12-31T23:59:59Z", now), true);
+  assert.equal(isCompAccessActive(new Date("2026-11-01T00:00:00Z"), now), false);
+  assert.equal(isCompAccessActive(null, now), false);
+  assert.equal(isCompAccessActive(undefined, now), false);
+  assert.equal(isCompAccessActive("not a date", now), false);
+});
+
+test("getLearnAccessSource prefers a paid subscription, then comp, else free", () => {
+  const now = new Date("2026-11-29T12:00:00Z");
+  const future = new Date("2027-06-01T00:00:00Z");
+  const past = new Date("2026-01-01T00:00:00Z");
+  assert.equal(
+    getLearnAccessSource({ subscriptionStatus: "active", currentPeriodEnd: future, compAccessUntil: future }, now),
+    "subscription"
+  );
+  assert.equal(
+    getLearnAccessSource({ subscriptionStatus: "canceled", currentPeriodEnd: past, compAccessUntil: future }, now),
+    "comp"
+  );
+  assert.equal(getLearnAccessSource({ compAccessUntil: future }, now), "comp");
+  assert.equal(getLearnAccessSource({ compAccessUntil: past }, now), null);
+  assert.equal(getLearnAccessSource({}, now), null);
 });

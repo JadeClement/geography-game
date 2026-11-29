@@ -54,12 +54,13 @@ export function BinaryChoice({
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: "row", gap: Spacing.md, marginTop: Spacing.md },
+  wrap: { flexDirection: "row", gap: Spacing.sm },
   option: {
     flex: 1,
     backgroundColor: Colors.background.card,
     borderRadius: Radius.md,
-    padding: Spacing.lg,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
     borderWidth: 1,
     borderColor: Colors.border.subtle,
     alignItems: "center",

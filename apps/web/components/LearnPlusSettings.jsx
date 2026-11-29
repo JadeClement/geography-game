@@ -84,6 +84,15 @@ export default function LearnPlusSettings() {
     body = <p className={settingsSectionDescription}>Couldn&apos;t load your subscription.</p>;
   } else if (!billing) {
     body = <p className={settingsSectionDescription}>Loading…</p>;
+  } else if (billing.accessSource === "comp") {
+    const compEnd = billing.compAccessUntil ? new Date(billing.compAccessUntil) : null;
+    const isOpenEnded = compEnd && compEnd.getUTCFullYear() >= 2090;
+    body = (
+      <p className={settingsSectionDescription}>
+        <span className="font-semibold text-text">Complimentary</span> — unlimited Learn
+        sessions{isOpenEnded ? "" : ` until ${formatDate(billing.compAccessUntil)}`}. Enjoy!
+      </p>
+    );
   } else if (billing.isPremium) {
     const cancelDate = formatDate(billing.cancelAt);
     const renewDate = formatDate(billing.currentPeriodEnd);

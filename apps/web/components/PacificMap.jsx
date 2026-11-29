@@ -46,7 +46,7 @@ import { highlightIdList, isHighlightedCountry } from "@/lib/mapHighlight";
 import { getDiscoverLabelScale as getDiscoverLabelScaleFromRatio } from "@/lib/discoverLabelScale";
 import { COUNTRY_CLICK_EXPAND_MS } from "@/lib/mapCountryClickExpand";
 import { getCountryClickExpandEnabled } from "@/lib/countryClickExpandPrefs";
-import { GAME_LEVELS } from "@/lib/levels";
+import { GAME_LEVELS, usesColorFlash } from "@/lib/levels";
 import { getPacificCountryFill, shouldShowPacificCircle } from "@/lib/pacificMapStyles";
 import {
   clientPointToSvg,
@@ -690,6 +690,7 @@ export default function PacificMap({
     if (isWrong) return WRONG_COUNTRY_COLOR;
     if (isSecondTry) return TARGET_HIGHLIGHT_COLOR;
     if (isFilled) return CORRECT_COUNTRY_COLOR;
+    if (usesColorFlash(level) && showColor) return TARGET_HIGHLIGHT_COLOR;
     return colors.smallCountryStroke;
   };
 
@@ -851,9 +852,11 @@ export default function PacificMap({
             const isHighlighted =
               isHighlightedCountry(highlightCountryId, country.id) &&
               showCountryCircle(country);
+            const isChoiceCorrect = correctCountryIds.includes(country.id);
             const showFlashMarker = isFlashing || isHighlighted;
-            const flashMarkerColor =
-              isFlashing || highlightTone === "error"
+            const flashMarkerColor = isChoiceCorrect
+              ? CORRECT_COUNTRY_COLOR
+              : isFlashing || highlightTone === "error"
                 ? WRONG_COUNTRY_COLOR
                 : highlightTone === "success"
                   ? SUBJECT_COUNTRY_COLOR
@@ -894,7 +897,9 @@ export default function PacificMap({
                 : isTargetCircle && !forceShowSmallCountryCircles && targetFlashVisible
                 ? TARGET_HIGHLIGHT_COLOR
                 : showColor
-                  ? (country.assignedColor ?? landColor)
+                  ? usesColorFlash(level)
+                    ? TARGET_HIGHLIGHT_COLOR
+                    : (country.assignedColor ?? landColor)
                   : "transparent");
             const circleRadius = forceShowSmallCountryCircles
               ? TUTORIAL_CIRCLE_RADIUS_PX
@@ -967,8 +972,10 @@ export default function PacificMap({
                 // Circle-marker reveals flash red (same as the marker). Keep
                 // landmass visible under the circle so the real shape pulses too.
                 const isCircleRevealFlash = flashSmallCountryId === country.id;
-                const highlightColor =
-                  isCircleRevealFlash || highlightTone === "error"
+                const isChoiceCorrect = correctCountryIds.includes(country.id);
+                const highlightColor = isChoiceCorrect
+                  ? CORRECT_COUNTRY_COLOR
+                  : isCircleRevealFlash || highlightTone === "error"
                     ? WRONG_COUNTRY_COLOR
                     : highlightTone === "success"
                       ? SUBJECT_COUNTRY_COLOR

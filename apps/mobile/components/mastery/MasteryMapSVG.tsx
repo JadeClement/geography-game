@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import geojson from "../../assets/geo/countries.geojson";
+import geojson from "../../assets/geo/countries.geo.json";
 import { Colors } from "../../constants/theme";
 
 function project(lon: number, lat: number, w: number, h: number) {

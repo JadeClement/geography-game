@@ -18,14 +18,17 @@ import { API_URL, api } from "../../lib/api";
 import { useAuth } from "../../lib/auth/context";
 import { tokenStorage } from "../../lib/auth/tokenStorage";
 import {
-  cancelStreakReminder,
-  scheduleStreakReminder,
+  disableNotificationsFromUser,
+  enableNotificationsFromUser,
 } from "../../lib/notifications/setup";
+import { clearAllVisitedData } from "../../lib/visited/sync";
 import { useSettingsStore } from "../../store/settingsStore";
+import { useVisitedStore } from "../../store/visitedStore";
 
 export default function ProfileScreen() {
   const { user, logout, deleteAccount } = useAuth();
   const settings = useSettingsStore();
+  const visitedCount = useVisitedStore((s) => Object.keys(s.visited).length);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
@@ -72,14 +75,13 @@ export default function ProfileScreen() {
         <Switch
           value={settings.notificationsEnabled}
           onValueChange={async (v) => {
-            settings.setNotificationsEnabled(v);
             if (v) {
-              await scheduleStreakReminder(
-                settings.notificationHour,
-                settings.notificationMinute
-              );
+              const granted = await enableNotificationsFromUser();
+              if (!granted) {
+                settings.setNotificationsEnabled(false);
+              }
             } else {
-              await cancelStreakReminder();
+              await disableNotificationsFromUser();
             }
           }}
         />
@@ -120,6 +122,46 @@ export default function ProfileScreen() {
             }}
           />
         </View>
+      ) : null}
+
+      <Text style={[styles.label, { marginTop: Spacing.xl }]}>Countries visited</Text>
+      <Text style={styles.value}>
+        {visitedCount} {visitedCount === 1 ? "country" : "countries"} marked visited
+      </Text>
+      <Button
+        title="Scan photos for new countries"
+        variant="outline"
+        style={{ marginTop: Spacing.md }}
+        onPress={() => router.push("/visited/scan")}
+      />
+      <Button
+        title="Add a country manually"
+        variant="outline"
+        style={{ marginTop: Spacing.sm }}
+        onPress={() => router.push("/visited/add")}
+      />
+      {visitedCount > 0 ? (
+        <Button
+          title="Clear visited data"
+          variant="secondary"
+          style={{ marginTop: Spacing.sm }}
+          onPress={() => {
+            Alert.alert(
+              "Clear visited data?",
+              "This removes every country you've marked as visited, from photos and manual adds alike. This can't be undone.",
+              [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Clear",
+                  style: "destructive",
+                  onPress: () => {
+                    clearAllVisitedData().catch(() => {});
+                  },
+                },
+              ]
+            );
+          }}
+        />
       ) : null}
 
       <Text style={[styles.label, { marginTop: Spacing.xl }]}>About</Text>

@@ -14,3 +14,8 @@ packages/*/node_modules/
 # Expo
 apps/mobile/.expo/
 apps/mobile/.env.local
+
+# Local tool state
+.expo/
+.claude/settings.local.json
+.claude/scheduled_tasks.lock

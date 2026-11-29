@@ -3,14 +3,15 @@ import { auth } from "@/auth";
 import { getScoreForGame, getScoresForUser, upsertScore } from "@/lib/db";
 import { isValidLevel } from "@/lib/levels";
 import { GAME_MODES, REGIONS } from "@/lib/regions";
+import { getMobileSession } from "@/lib/mobile-auth";
 
 const DEFAULT_LEVEL = "F1";
 const MAX_SCORE = 260;
 const VALID_MODES = new Set(Object.values(GAME_MODES));
 const VALID_REGIONS = new Set(REGIONS.map((region) => region.id));
 
-export async function GET() {
-  const session = await auth();
+export async function GET(request) {
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -25,7 +26,7 @@ export async function GET() {
 }
 
 export async function POST(request) {
-  const session = await auth();
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

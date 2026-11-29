@@ -8,7 +8,12 @@ import {
 } from "@/lib/countryColors";
 import { MIN_CLICK_TARGET_PX, shouldUseSmallCountryCircle } from "@/lib/geometry";
 import { isHighlightedCountry } from "@/lib/mapHighlight";
-import { GAME_LEVELS } from "@/lib/levels";
+import { GAME_LEVELS, usesColorFlash } from "@/lib/levels";
+
+function showColorFill(level, assignedColor, activeLandColor) {
+  if (usesColorFlash(level)) return TARGET_HIGHLIGHT_COLOR;
+  return assignedColor ?? activeLandColor;
+}
 
 /** Match Mapbox feature-state highlightKind values. */
 function highlightFillColor(tone) {
@@ -66,7 +71,7 @@ export function getPacificCountryFill({
     if (isSecondTry) return TARGET_HIGHLIGHT_COLOR;
     if (solidHighlight) return solidHighlight;
     if (isFilled) return assignedColor ?? activeLandColor;
-    if (showColor) return assignedColor ?? activeLandColor;
+    if (showColor) return showColorFill(level, assignedColor, activeLandColor);
     return activeLandColor;
   }
 
@@ -82,7 +87,7 @@ export function getPacificCountryFill({
   if (isWrong || isFlashWrong) return WRONG_COUNTRY_COLOR;
   if (isSecondTry) return TARGET_HIGHLIGHT_COLOR;
   if (solidHighlight) return solidHighlight;
-  if (showColor) return assignedColor ?? activeLandColor;
+  if (showColor) return showColorFill(level, assignedColor, activeLandColor);
   return activeLandColor;
 }
 

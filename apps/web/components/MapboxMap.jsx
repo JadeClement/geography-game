@@ -29,7 +29,7 @@ import {
   TUTORIAL_CIRCLE_STROKE_WIDTH,
 } from "@/lib/geometry";
 import { highlightIdList, isHighlightedCountry, hasHighlight } from "@/lib/mapHighlight";
-import { GAME_LEVELS, isProgressiveFillLevel } from "@/lib/levels";
+import { GAME_LEVELS, isProgressiveFillLevel, usesColorFlash } from "@/lib/levels";
 import { THEMES } from "@/lib/theme";
 import { getCountryClickExpandEnabled } from "@/lib/countryClickExpandPrefs";
 import {
@@ -173,6 +173,20 @@ function withCountryIdHighlight(highlightCountryId, highlightValue, rest) {
   return ["case", ["match", ["get", "id"], ids, true, false], highlightValue, rest];
 }
 
+/** Correct-answer countries stay green even when they are also in a yellow choice set. */
+function withCorrectCountryColor(correctCountryIds, fallback) {
+  return withCountryIdHighlight(correctCountryIds, CORRECT_COUNTRY_COLOR, fallback);
+}
+
+function applyHighlightFillColor(map, highlightColor, correctCountryIds) {
+  if (!map.getLayer?.("country-highlight")) return;
+  map.setPaintProperty(
+    "country-highlight",
+    "fill-color",
+    withCorrectCountryColor(correctCountryIds, highlightColor)
+  );
+}
+
 function highlightLayerFilter(highlightCountryId) {
   return featureIdFilter(highlightIdList(highlightCountryId));
 }
@@ -252,6 +266,12 @@ function applyNeighborTeachOverlays(map, paint = {}) {
   }
 }
 
+function showColorFillExpression(level, landColor) {
+  return usesColorFlash(level)
+    ? TARGET_HIGHLIGHT_COLOR
+    : ["coalesce", ["get", "assignedColor"], landColor];
+}
+
 function getLevelFillColorExpression(level, landColor) {
   // Solid Learn tones on the MAIN fill so prompts can't lose color to camera/
   // effect races. Error/red (kind 2) is intentionally omitted — Find It reveal
@@ -278,7 +298,7 @@ function getLevelFillColorExpression(level, landColor) {
       ["==", ["feature-state", "filled"], true],
       ["coalesce", ["get", "assignedColor"], landColor],
       ["==", ["feature-state", "showColor"], true],
-      ["coalesce", ["get", "assignedColor"], landColor],
+      showColorFillExpression(level, landColor),
       landColor,
     ];
   }
@@ -307,7 +327,7 @@ function getLevelFillColorExpression(level, landColor) {
     TARGET_HIGHLIGHT_COLOR,
     ...highlightBranches,
     ["==", ["feature-state", "showColor"], true],
-    ["coalesce", ["get", "assignedColor"], landColor],
+    showColorFillExpression(level, landColor),
     landColor,
   ];
 }
@@ -375,6 +395,7 @@ function applySmallCountryCirclePaintMode(
     hideUntilFeedback = false,
     highlightCountryId = null,
     highlightColor = TARGET_HIGHLIGHT_COLOR,
+    correctCountryIds = [],
   }
 ) {
   if (!map.getLayer("small-country-circles")) return;
@@ -408,12 +429,15 @@ function applySmallCountryCirclePaintMode(
   map.setPaintProperty(
     "small-country-circles",
     "circle-stroke-color",
-    getSmallCircleStrokeColorExpression(
-      level,
-      strokeColor,
-      landColor,
-      highlightColor,
-      highlightCountryId
+    withCorrectCountryColor(
+      correctCountryIds,
+      getSmallCircleStrokeColorExpression(
+        level,
+        strokeColor,
+        landColor,
+        highlightColor,
+        highlightCountryId
+      )
     )
   );
   // Keep highlight/target fill paint — replacing only stroke-opacity used to
@@ -423,7 +447,9 @@ function applySmallCountryCirclePaintMode(
   map.setPaintProperty(
     "small-country-circles",
     "circle-color",
-    withCountryIdHighlight(highlightCountryId, highlightColor, [
+    withCorrectCountryColor(
+      correctCountryIds,
+      withCountryIdHighlight(highlightCountryId, highlightColor, [
       "case",
       ["==", ["feature-state", "highlight"], true],
       highlightColor,
@@ -434,9 +460,10 @@ function applySmallCountryCirclePaintMode(
       ["==", ["feature-state", "filled"], true],
       ["coalesce", ["get", "assignedColor"], landColor],
       ["==", ["feature-state", "showColor"], true],
-      ["coalesce", ["get", "assignedColor"], landColor],
+      showColorFillExpression(level, landColor),
       "transparent",
     ])
+    )
   );
   map.setPaintProperty(
     "small-country-circles",
@@ -487,7 +514,12 @@ function getSmallCircleStrokeColorExpression(
 ) {
   let base;
   if (!isProgressiveFillLevel(level)) {
-    base = defaultStrokeColor;
+    base = [
+      "case",
+      ["==", ["feature-state", "showColor"], true],
+      TARGET_HIGHLIGHT_COLOR,
+      defaultStrokeColor,
+    ];
   } else if (level === GAME_LEVELS.FIND_FILL) {
     base = [
       "case",
@@ -1174,6 +1206,7 @@ function syncCountryFeatureStates(
     secondTryCountryIds = [],
     highlightCountryId = null,
     highlightTone = "prompt",
+    correctCountryIds = [],
   }
 ) {
   if (!map.getSource("countries") || !geojson?.features?.length) return;
@@ -1185,6 +1218,7 @@ function syncCountryFeatureStates(
   const secondTrySet = new Set(secondTryCountryIds);
   const highlightIds = highlightIdList(highlightCountryId);
   const highlightSet = new Set(highlightIds);
+  const correctSet = new Set(highlightIdList(correctCountryIds));
   const highlightKind = highlightIds.length
     ? highlightKindFromTone(highlightTone)
     : 0;
@@ -1193,6 +1227,8 @@ function syncCountryFeatureStates(
     const id = feature.properties.id;
     // The `target` feature-state is owned by the target-flash effect so it can
     // blink; merging without it here preserves the current blink value.
+    // A correct answer inside a yellow choice set uses kind 4 (green) so the
+    // base fill matches the green overlay.
     map.setFeatureState(
       { source: "countries", id },
       {
@@ -1201,7 +1237,11 @@ function syncCountryFeatureStates(
         showColor: showColorSet.has(id),
         filled: filledSet.has(id),
         secondTry: secondTrySet.has(id),
-        highlightKind: highlightSet.has(id) ? highlightKind : 0,
+        highlightKind: correctSet.has(id)
+          ? 4
+          : highlightSet.has(id)
+            ? highlightKind
+            : 0,
       }
     );
   }
@@ -1339,6 +1379,7 @@ function applyHideCountryBorders(map, hide, mapColors, circleOpts = {}) {
       hideUntilFeedback: hide,
       highlightCountryId: circleOpts.highlightCountryId ?? null,
       highlightColor: circleOpts.highlightColor ?? TARGET_HIGHLIGHT_COLOR,
+      correctCountryIds: circleOpts.correctCountryIds ?? [],
     });
   }
 }
@@ -1443,6 +1484,7 @@ export default function MapboxMap({
   const smallCircleHighlightPaint = () => ({
     highlightCountryId: highlightCountryIdRef.current,
     highlightColor: highlightColorFromTone(highlightToneRef.current),
+    correctCountryIds: boardPaintRef.current.correctCountryIds,
   });
 
   useEffect(() => {
@@ -1804,6 +1846,11 @@ export default function MapboxMap({
     applyNeighborTeachOverlays(map, boardPaintRef.current);
     if (highlightId && map.getLayer("country-highlight")) {
       map.setFilter("country-highlight", highlightLayerFilter(highlightId));
+      applyHighlightFillColor(
+        map,
+        highlightColorFromTone(highlightToneRef.current),
+        boardPaintRef.current.correctCountryIds
+      );
     }
 
     if (map.getLayer("small-country-circles")) {
@@ -1926,6 +1973,11 @@ export default function MapboxMap({
         }
         if (highlightId && map.getLayer("country-highlight")) {
           map.setFilter("country-highlight", highlightLayerFilter(highlightId));
+          applyHighlightFillColor(
+            map,
+            highlightColorFromTone(highlightToneRef.current),
+            paint.correctCountryIds
+          );
         }
         if (highlightId && map.getSource("small-countries")) {
           for (const id of highlightIdList(highlightId)) {
@@ -1980,6 +2032,7 @@ export default function MapboxMap({
         secondTryCountryIds,
         highlightCountryId,
         highlightTone,
+        correctCountryIds,
       });
       syncSmallCountryFeatureStates(map, smallCountriesGeojson, {
         wrongCountryIds,
@@ -2097,7 +2150,7 @@ export default function MapboxMap({
       !multiHighlight;
 
     if (!circleRevealOwnsFlash) {
-      map.setPaintProperty("country-highlight", "fill-color", highlightColor);
+      applyHighlightFillColor(map, highlightColor, correctCountryIds);
       map.setPaintProperty(
         "country-highlight",
         "fill-opacity",
@@ -2113,6 +2166,7 @@ export default function MapboxMap({
         hideUntilFeedback: hideCountryBordersRef.current,
         highlightCountryId,
         highlightColor: circleRevealOwnsFlash ? WRONG_COUNTRY_COLOR : highlightColor,
+        correctCountryIds,
       });
     }
 
@@ -2153,15 +2207,16 @@ export default function MapboxMap({
           "small-country-flash",
           highlightLayerFilter(highlightCountryId)
         );
+        const ringColor = withCorrectCountryColor(correctCountryIds, highlightColor);
         activeMap.setPaintProperty(
           "small-country-flash",
           "circle-color",
-          highlightColor
+          ringColor
         );
         activeMap.setPaintProperty(
           "small-country-flash",
           "circle-stroke-color",
-          highlightColor
+          ringColor
         );
         activeMap.setPaintProperty(
           "small-country-flash",
@@ -2242,6 +2297,7 @@ export default function MapboxMap({
       hideUntilFeedback: hideCountryBordersRef.current,
       highlightCountryId,
       highlightColor: circleRevealOwnsFlash ? WRONG_COUNTRY_COLOR : highlightColor,
+      correctCountryIds,
     });
 
     applyHideCountryBorders(map, hideCountryBordersRef.current, mapColors, {
@@ -2250,6 +2306,7 @@ export default function MapboxMap({
       landColor,
       highlightCountryId,
       highlightColor: circleRevealOwnsFlash ? WRONG_COUNTRY_COLOR : highlightColor,
+      correctCountryIds,
     });
     applyNeighborTeachOverlays(map, boardPaintRef.current);
 
@@ -2350,6 +2407,7 @@ export default function MapboxMap({
   }, [
     highlightCountryId,
     highlightTone,
+    correctCountryIds,
     forceShowSmallCountryCircles,
     level,
     theme,

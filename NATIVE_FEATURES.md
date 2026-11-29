@@ -57,26 +57,33 @@ Delivered on the current branch. Web cookie Auth.js paths are unchanged except t
 **Password is never written to SecureStore** — only Bearer tokens (`worldly_token`, `worldly_biometric_token`).
 
 ### Home screen widget
-**Deferred** (see §2). `lib/storage/widgetData.ts` writes a JSON snapshot (streak / due / % Worldly) after Go! completion and on authenticated app startup so a future native target can read it.
+**Shipped (small / streak).** `widgets/StreakWidget.tsx` via `expo-widgets` + `@expo/ui/swift-ui`.
+Shows a large amber streak number and “day streak” on `systemSmall`. Tap opens
+`worldly://go` → `app/go.tsx` → the same Go! session as the home button.
+`writeWidgetData` still stores streak / due / % Worldly in AsyncStorage and pushes
+`streak` into the widget via `updateSnapshot` + `reload` after Go! completion and
+on authenticated launch. App Group: `group.app.beworldly.app`. Widget extension
+bundle id: `app.beworldly.app.widgets`. **Requires a new development / production
+build** (not Expo Go).
 
 ---
 
 ## 2. Widget library decision
 
+**Chosen:** `expo-widgets` (SDK 57) + `@expo/ui` SwiftUI primitives.
+
 Tried / considered:
 - `@bam.tech/react-native-widget-extension` — not the package name in current registries; community equivalent is `react-native-widget-extension` (Swift UI, config plugin, **dev build required**).
 - `expo-widgets` (SDK 57) — first-party, **not available in Expo Go**, needs a development / EAS build and App Group entitlements.
 
-**Why deferred:** this branch stays on Expo Go–compatible managed workflow; the prompt forbids EAS Build / App Store submit. Auto-implementing a widget that cannot run without a native rebuild would be misleading.
-
-**Follow-up:** add `expo-widgets` (or `react-native-widget-extension`) via config plugin, App Group `group.app.beworldly.app`, small (streak) + medium (streak / due / % Worldly) layouts in the dark palette (`#0B1A2C`, amber, teal), deep link `worldly://`, reload after `writeWidgetData`.
+**Follow-up (medium / large):** due count + % Worldly on `systemMedium`, visited map later. Data for due / % Worldly is already written by `writeWidgetData`.
 
 ---
 
 ## 3. Deviations from the prompt
 
 1. **Dual auth on push-trigger routes** — Bearer + cookie on `country-stats` and `streak` so mobile sessions can fire server push.
-2. **Widget UI not shipped** — data writer only; documented above.
+2. **Medium / large widget sizes** — small streak widget shipped; due + % Worldly still deferred.
 3. **Streak milestone haptic** — fires when local overlay shows after Go!; server also sends a push from `POST /api/streak`.
 4. **Overtake title** — uses the prompt’s “Your streak is under attack 🔥” for both streak and % Worldly overtakes; body text distinguishes which metric.
 5. **Logout + Face ID** — when `biometricEnabled` is true, logout skips `POST /api/mobile/auth/logout` so the server hash remains for `biometric-refresh`. Disabling Face ID in settings clears the biometric token and calls logout.

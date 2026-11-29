@@ -212,7 +212,8 @@ ALTER TABLE push_tokens
   ADD COLUMN IF NOT EXISTS last_overtake_notified_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS last_notified_streak INTEGER DEFAULT 0,
   ADD COLUMN IF NOT EXISTS last_notified_worldly REAL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS streak_reminder_sent_at TIMESTAMPTZ;
+  ADD COLUMN IF NOT EXISTS streak_reminder_sent_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS last_milestone_notified INTEGER DEFAULT 0;
 
 ALTER TABLE country_attempts ADD COLUMN IF NOT EXISTS question_tier TEXT;
 ALTER TABLE country_attempts ADD COLUMN IF NOT EXISTS predicted_success REAL;
@@ -235,7 +236,7 @@ ALTER TABLE country_stats
   ADD COLUMN IF NOT EXISTS skill_domain TEXT NOT NULL DEFAULT 'general';
 
 -- Convert the old 4-column unique so domain rows can coexist (legacy DBs).
--- The live unique is rebuilt after collapsing `level` out of the key
+-- The live unique is rebuilt after collapsing level out of the key
 -- (see collapse-country-stats-levels.js).
 ALTER TABLE country_stats
   DROP CONSTRAINT IF EXISTS country_stats_user_id_country_id_mode_level_key;
@@ -257,12 +258,30 @@ ALTER TABLE country_stats
     INTEGER;
 
 -- Index for efficient session building queries
--- that filter by last_correct_session. Recreated without `level` after collapse.
+-- that filter by last_correct_session. Recreated without level after collapse.
 CREATE INDEX IF NOT EXISTS
   country_stats_recency_idx
   ON country_stats (user_id, mode,
     last_correct_session)
   WHERE last_correct_session IS NOT NULL;
+
+-- Photo-derived "have you been there" layer. Fully independent from
+-- country_stats / mastery — never read by the EMA or Worldly-score pipeline.
+CREATE TABLE IF NOT EXISTS visited_countries (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  country_id     TEXT NOT NULL,
+  source         TEXT NOT NULL CHECK (source IN ('photo', 'manual')),
+  first_seen     DATE,
+  evidence_count INT NOT NULL DEFAULT 1,
+  confirmed      BOOLEAN NOT NULL DEFAULT false,
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, country_id)
+);
+
+CREATE INDEX IF NOT EXISTS visited_countries_user_idx
+  ON visited_countries (user_id);
 
 -- Stripe subscription (single tier) + client-reported IANA timezone used to
 -- compute the user's local calendar day for the free Learn quota.
@@ -271,6 +290,11 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_subscription_id TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_current_period_end TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS timezone TEXT;
+
+-- Complimentary Learn+ (granted by hand, no Stripe involved). Unlimited Learn
+-- while in the future; NULL = none. Use a far-future date for "forever".
+-- Grant/revoke with: npm run comp -- <email> <YYYY-MM-DD | forever | revoke>
+ALTER TABLE users ADD COLUMN IF NOT EXISTS comp_access_until TIMESTAMPTZ;
 
 -- Webhooks look users up by customer id; one Stripe customer per user.
 CREATE UNIQUE INDEX IF NOT EXISTS users_stripe_customer_id_idx

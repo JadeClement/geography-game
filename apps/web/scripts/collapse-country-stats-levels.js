@@ -116,6 +116,11 @@ async function applyCollapse(run, plan, backupName) {
     usedBackup = backupName;
     for (const group of plan.plans) {
       const m = group.merged;
+      // Delete extras first. Updating `level` on the keeper while a sibling
+      // row still occupies that (mode, level, domain) unique key fails.
+      await run(`DELETE FROM country_stats WHERE id = ANY($1::text[])`, [
+        group.deleteIds,
+      ]);
       await run(
         `UPDATE country_stats SET
            mastery_score = $2,
@@ -154,9 +159,6 @@ async function applyCollapse(run, plan, backupName) {
           m.level,
         ]
       );
-      await run(`DELETE FROM country_stats WHERE id = ANY($1::text[])`, [
-        group.deleteIds,
-      ]);
     }
   }
   await runStatements(run, NEW_INDEXES_SQL);

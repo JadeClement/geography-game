@@ -96,6 +96,10 @@ export async function getMobileSession(request) {
 }
 
 export async function upsertPushToken({ userId, token, platform }) {
+  await query(`DELETE FROM push_tokens WHERE token = $1 AND user_id <> $2`, [
+    token,
+    userId,
+  ]);
   await query(
     `INSERT INTO push_tokens (id, user_id, token, platform)
      VALUES ($1, $2, $3, $4)

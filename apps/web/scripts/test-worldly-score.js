@@ -25,11 +25,14 @@ import {
   countryStartedForDomain,
   countryStartedForTab,
   DOMAIN_COLUMNS,
+  FACTS_GROUP,
+  factsGroupScore,
   paintScoreForTab,
   regionDomainDisplayPcts,
   regionScoresForTab,
   tabDisplayPercent,
   tooltipRowsForTab,
+  WORLDLY_MIX_BREAKDOWN,
 } from "@/lib/masteryMap";
 import {
   getMasteryTier,
@@ -441,20 +444,21 @@ test("coverage count matches countries with at least one row for the active doma
   assert.equal(countStartedForTab(ALL_MODE, ids, statsByCountry), 4);
 });
 
-test("All-tab tooltip leads with the weighted EMA then Countries / Capitals / Flags", () => {
+test("All-tab tooltip headers Worldly then Countries / Capitals / Flags / Facts", () => {
   const scores = {
     location: 1,
-    neighbors: 0,
+    neighbors: 0.4,
     capital: 0.5,
     flag: 0.25,
-    statistics: 0,
+    statistics: 0.2,
     facts: 0,
   };
   const all = tooltipRowsForTab(ALL_MODE, scores);
   assert.deepEqual(
     all.map((row) => row.key),
-    [ALL_MODE, GAME_MODES.COUNTRIES, GAME_MODES.CAPITALS, GAME_MODES.FLAGS]
+    [ALL_MODE, GAME_MODES.COUNTRIES, GAME_MODES.CAPITALS, GAME_MODES.FLAGS, FACTS_GROUP]
   );
+  assert.equal(all[0].header, true);
   assert.equal(all[0].label, "Worldly");
   assert.equal(all[0].pct, displayPercent(computeCountryDomainScore(scores)));
   assert.equal(all[1].label, "Countries");
@@ -463,12 +467,41 @@ test("All-tab tooltip leads with the weighted EMA then Countries / Capitals / Fl
   assert.equal(all[2].pct, 50);
   assert.equal(all[3].label, "Flags");
   assert.equal(all[3].pct, 25);
+  assert.equal(all[4].label, "Facts");
+  assert.equal(all[4].pct, displayPercent(factsGroupScore(scores)));
+  // neighbors 0.25 + statistics 0.10 + facts 0.05 = 0.40 of the mix
+  assert.equal(all[4].pct, displayPercent((0.4 * 0.25 + 0.2 * 0.1 + 0 * 0.05) / 0.4));
   assert.ok(all[0].pct < 100, "composite is the domain-weighted mix, not location alone");
 
   const countries = tooltipRowsForTab(GAME_MODES.COUNTRIES, scores);
   assert.equal(countries.length, 1);
   assert.equal(countries[0].label, "Countries");
+  assert.equal(countries[0].header, undefined);
   assert.equal(countries[0].pct, 100);
+});
+
+test("Worldly mix breakdown matches domain weights and sums to 100", () => {
+  assert.deepEqual(
+    WORLDLY_MIX_BREAKDOWN.map((row) => [row.label, row.pct]),
+    [
+      ["Countries", 35],
+      ["Capitals", 15],
+      ["Flags", 10],
+      ["Facts", 40],
+    ]
+  );
+  assert.equal(
+    WORLDLY_MIX_BREAKDOWN.reduce((sum, row) => sum + row.pct, 0),
+    100
+  );
+  assert.deepEqual(
+    WORLDLY_MIX_BREAKDOWN[3].parts.map((part) => [part.label, part.pct]),
+    [
+      ["Neighbors", 25],
+      ["Comparisons", 10],
+      ["Facts", 5],
+    ]
+  );
 });
 
 test("started-but-never-correct country percents display as 1%, unseen stay 0%", () => {
@@ -492,6 +525,15 @@ test("started-but-never-correct country percents display as 1%, unseen stay 0%",
   assert.equal(all.find((row) => row.key === GAME_MODES.CAPITALS).pct, 1);
   assert.equal(all.find((row) => row.key === GAME_MODES.COUNTRIES).pct, 0);
   assert.equal(all.find((row) => row.key === GAME_MODES.FLAGS).pct, 0);
+  assert.equal(all.find((row) => row.key === FACTS_GROUP).pct, 0);
+
+  const factsStarted = tooltipRowsForTab(
+    ALL_MODE,
+    empty,
+    [{ countryId: "UZB", mode: "countries", skillDomain: "neighbors", masteryScore: 0 }]
+  );
+  assert.equal(factsStarted.find((row) => row.key === FACTS_GROUP).pct, 1);
+  assert.equal(factsStarted.find((row) => row.key === GAME_MODES.COUNTRIES).pct, 0);
 
   assert.equal(
     countryStartedForDomain("capital", [{ mode: "capitals", skillDomain: "capital" }]),

@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -8,10 +9,21 @@ import { api } from "../../lib/api";
 import { computeWorldlyScoreFromMastery } from "@worldly/core/worldlyScore";
 import countriesManifest from "../../assets/data/countries.json";
 import { MasteryMapSVG } from "../../components/mastery/MasteryMapSVG";
+import { VisitedMapSVG } from "../../components/mastery/VisitedMapSVG";
 import { WorldlyRing } from "../../components/mastery/WorldlyRing";
 import { MasteryBar } from "../../components/mastery/MasteryBar";
+import { Button } from "../../components/ui/Button";
+import { groupStatsByCountry, isLocatedOrBetter } from "../../lib/visited/masteryOverlap";
+import { refreshVisitedFromServer } from "../../lib/visited/sync";
+import { useVisitedStore } from "../../store/visitedStore";
 
-type Cat = "countries" | "capitals" | "flags" | "all";
+type Cat = "countries" | "capitals" | "flags" | "all" | "visited";
+
+const neighborCountById = new Map<string, number>(
+  ((countriesManifest as any).countries || [])
+    .filter((c: any) => c.enabled)
+    .map((c: any) => [c.iso3, Array.isArray(c.neighbors) ? c.neighbors.length : 0])
+);
 
 export default function MasteryScreen() {
   const shotRef = useRef<ViewShot>(null);
@@ -26,13 +38,25 @@ export default function MasteryScreen() {
     []
   );
 
+  const visited = useVisitedStore((s) => s.visited);
+
   useEffect(() => {
     api.getAllMastery().then((d) => setMastery(d.mastery)).catch(() => {});
+    refreshVisitedFromServer().catch(() => {});
   }, []);
 
   const score = mastery
     ? computeWorldlyScoreFromMastery(mastery, countryIds)
     : null;
+
+  const visitedList = useMemo(() => Object.values(visited), [visited]);
+  const overlapCount = useMemo(() => {
+    if (!mastery || visitedList.length === 0) return 0;
+    const statsByCountry = groupStatsByCountry(mastery);
+    return visitedList.filter((entry) =>
+      isLocatedOrBetter(statsByCountry.get(entry.countryId), neighborCountById.get(entry.countryId))
+    ).length;
+  }, [mastery, visitedList]);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -67,7 +91,7 @@ export default function MasteryScreen() {
             />
           </View>
           <View style={styles.tabs}>
-            {(["all", "countries", "capitals", "flags"] as Cat[]).map((id) => (
+            {(["all", "countries", "capitals", "flags", "visited"] as Cat[]).map((id) => (
               <Pressable key={id} onPress={() => setCat(id)} style={styles.tab}>
                 <Text
                   style={{
@@ -80,7 +104,36 @@ export default function MasteryScreen() {
               </Pressable>
             ))}
           </View>
-          <MasteryMapSVG mastery={mastery} category={cat} />
+          {cat === "visited" ? (
+            <>
+              <View style={styles.visitedStats}>
+                <Text style={styles.visitedStat}>
+                  {visitedList.length} {visitedList.length === 1 ? "country" : "countries"} visited
+                </Text>
+                {overlapCount > 0 ? (
+                  <Text style={styles.visitedSubStat}>
+                    {overlapCount} of your {visitedList.length} visited{" "}
+                    {visitedList.length === 1 ? "country is" : "countries are"} also Worldly
+                  </Text>
+                ) : null}
+              </View>
+              <VisitedMapSVG visited={visited} mastery={mastery} />
+              <View style={styles.visitedActions}>
+                <Button
+                  title={visitedList.length > 0 ? "Re-scan photos" : "Scan my photos"}
+                  onPress={() => router.push("/visited/scan")}
+                />
+                <Button
+                  title="Add manually"
+                  variant="outline"
+                  style={{ marginTop: Spacing.sm }}
+                  onPress={() => router.push("/visited/add")}
+                />
+              </View>
+            </>
+          ) : (
+            <MasteryMapSVG mastery={mastery} category={cat} />
+          )}
         </View>
       </ViewShot>
     </SafeAreaView>
@@ -100,4 +153,8 @@ const styles = StyleSheet.create({
   bars: { gap: Spacing.sm, marginVertical: Spacing.lg },
   tabs: { flexDirection: "row", gap: Spacing.md, marginBottom: Spacing.md },
   tab: { paddingVertical: 4 },
+  visitedStats: { marginBottom: Spacing.md },
+  visitedStat: { color: Colors.text.primary, fontSize: Font.md, fontWeight: "700" },
+  visitedSubStat: { color: Colors.text.secondary, marginTop: 2 },
+  visitedActions: { marginTop: Spacing.lg },
 });

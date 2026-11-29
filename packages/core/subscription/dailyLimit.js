@@ -70,6 +70,35 @@ export function getSessionsRemaining(sessionCount, limit = FREE_DAILY_LEARN_SESS
 }
 
 /**
+ * True while complimentary access (hand-granted, no Stripe) hasn't expired.
+ * @param {Date | string | number | null | undefined} compAccessUntil
+ * @param {Date} [now]
+ */
+export function isCompAccessActive(compAccessUntil, now = new Date()) {
+  if (compAccessUntil == null) return false;
+  const end = new Date(compAccessUntil).getTime();
+  if (Number.isNaN(end)) return false;
+  return end > now.getTime();
+}
+
+/**
+ * Where unlimited Learn comes from: a paid subscription wins over comp access
+ * (so a paying user still sees "Manage subscription"); null = free tier.
+ *
+ * @param {{ subscriptionStatus?: string | null, currentPeriodEnd?: Date | string | number | null, compAccessUntil?: Date | string | number | null }} state
+ * @param {Date} [now]
+ * @returns {"subscription" | "comp" | null}
+ */
+export function getLearnAccessSource(
+  { subscriptionStatus, currentPeriodEnd, compAccessUntil } = {},
+  now = new Date()
+) {
+  if (isPremiumActive({ subscriptionStatus, currentPeriodEnd }, now)) return "subscription";
+  if (isCompAccessActive(compAccessUntil, now)) return "comp";
+  return null;
+}
+
+/**
  * True while the subscription is `active` or `trialing` and its current period
  * (when known) hasn't ended.
  *
