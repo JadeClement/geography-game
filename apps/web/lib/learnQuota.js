@@ -1,6 +1,6 @@
 import { FREE_DAILY_LEARN_SESSION_LIMIT } from "@worldly/constants";
 import { getUserBillingState, setUserTimezone } from "@/lib/db";
-import { getLocalDateString, isPremiumActive, isValidTimeZone } from "@/lib/subscription";
+import { getLearnAccessSource, getLocalDateString, isValidTimeZone } from "@/lib/subscription";
 
 /**
  * Server-side: refresh the user's stored timezone (when the client sent a valid
@@ -18,16 +18,19 @@ export async function loadLearnQuotaContext(userId, reportedTimeZone, now = new 
   const timeZone = isValidTimeZone(reportedTimeZone)
     ? reportedTimeZone
     : billing?.timezone ?? null; // getLocalDateString falls back to UTC
-  const isPremium = isPremiumActive(
+  // `isPremium` means "unlimited Learn" — paid Learn+ OR complimentary access.
+  const accessSource = getLearnAccessSource(
     {
       subscriptionStatus: billing?.subscriptionStatus ?? null,
       currentPeriodEnd: billing?.subscriptionCurrentPeriodEnd ?? null,
+      compAccessUntil: billing?.compAccessUntil ?? null,
     },
     now
   );
   return {
     billing,
-    isPremium,
+    isPremium: accessSource !== null,
+    accessSource,
     localDate: getLocalDateString(now, timeZone),
     cap: FREE_DAILY_LEARN_SESSION_LIMIT,
   };

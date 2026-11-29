@@ -21,6 +21,7 @@ import {
   tabDisplayPercent,
   TIER_STATE,
   tooltipRowsForTab,
+  WORLDLY_MIX_BREAKDOWN,
 } from "@/lib/masteryMap";
 import {
   domainScoresFromStats,
@@ -59,7 +60,12 @@ import {
   masteryToolbar,
   masteryTooltip,
   masteryTooltipDot,
+  masteryTooltipHead,
+  masteryTooltipInfo,
+  masteryTooltipInfoRow,
+  masteryTooltipInfoTip,
   masteryTooltipRow,
+  hintInfoIcon,
   primaryBtn,
   secondaryBtn,
 } from "@/lib/ui";
@@ -70,6 +76,7 @@ const BASE_DIM = {
   [THEMES.LIGHT]: "#e2e8f0",
   [THEMES.DARK]: "#1a2740",
 };
+const HOVER_HIDE_MS = 220;
 
 function ProgressRing({ pct, accent, label = "Worldly" }) {
   const radius = 52;
@@ -112,6 +119,30 @@ export default function MasteryPage() {
   const [selectedCountryId, setSelectedCountryId] = useState(null);
 
   const mapRef = useRef(null);
+  const hoverHideTimer = useRef(null);
+  const tooltipLocked = useRef(false);
+
+  const clearHoverHide = () => {
+    if (hoverHideTimer.current) {
+      clearTimeout(hoverHideTimer.current);
+      hoverHideTimer.current = null;
+    }
+  };
+
+  const handleMapHover = (next) => {
+    clearHoverHide();
+    if (next == null) {
+      if (tooltipLocked.current) return;
+      hoverHideTimer.current = setTimeout(() => {
+        hoverHideTimer.current = null;
+        if (!tooltipLocked.current) setHover(null);
+      }, HOVER_HIDE_MS);
+      return;
+    }
+    setHover(next);
+  };
+
+  useEffect(() => () => clearHoverHide(), []);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -271,9 +302,13 @@ export default function MasteryPage() {
     const name = nameById.get(hover.id);
     if (!name) return null;
     const scores = domainScoresByCountry.get(hover.id) ?? {};
+    const rows = tooltipRowsForTab(mode, scores, data.statsByCountry.get(hover.id) ?? []);
+    const headerRow = rows.find((row) => row.header) ?? null;
     return {
       name,
-      rows: tooltipRowsForTab(mode, scores, data.statsByCountry.get(hover.id) ?? []),
+      headerPct: headerRow?.pct ?? null,
+      headerAccent: headerRow?.accent,
+      rows: headerRow ? rows.filter((row) => !row.header) : rows,
       point: hover.point,
     };
   }, [hover, data, nameById, mode, domainScoresByCountry]);
@@ -369,19 +404,34 @@ export default function MasteryPage() {
                   scoreByCountry={scoreByCountry}
                   tierByCountry={tierByCountry}
                   paintMode={paintMode}
-                  onHover={setHover}
+                  onHover={handleMapHover}
                   onSelect={({ id }) => setSelectedCountryId(id)}
                 />
 
                 {hoverInfo && (
                   <div
-                    className={masteryTooltip}
+                    className={cn(masteryTooltip, hoverInfo.headerPct != null && "pointer-events-auto")}
+                    onMouseEnter={() => {
+                      tooltipLocked.current = true;
+                      clearHoverHide();
+                    }}
+                    onMouseLeave={() => {
+                      tooltipLocked.current = false;
+                      setHover(null);
+                    }}
                     style={{
-                      left: Math.min(hoverInfo.point.x + 14, typeof window !== "undefined" ? window.innerWidth - 180 : hoverInfo.point.x + 14),
-                      top: Math.min(hoverInfo.point.y + 14, typeof window !== "undefined" ? window.innerHeight - 200 : hoverInfo.point.y + 14),
+                      left: Math.min(hoverInfo.point.x + 14, typeof window !== "undefined" ? window.innerWidth - 220 : hoverInfo.point.x + 14),
+                      top: Math.min(hoverInfo.point.y + 14, typeof window !== "undefined" ? window.innerHeight - 240 : hoverInfo.point.y + 14),
                     }}
                   >
-                    <strong>{hoverInfo.name}</strong>
+                    <div className={masteryTooltipHead}>
+                      <strong>{hoverInfo.name}</strong>
+                      {hoverInfo.headerPct != null && (
+                        <em style={hoverInfo.headerAccent ? { color: hoverInfo.headerAccent } : undefined}>
+                          {hoverInfo.headerPct}%
+                        </em>
+                      )}
+                    </div>
                     {hoverInfo.rows.map((row) => (
                       <span key={row.key} className={masteryTooltipRow}>
                         <span className={masteryTooltipDot} style={{ background: row.accent }} />
@@ -389,6 +439,35 @@ export default function MasteryPage() {
                         <em>{row.pct}%</em>
                       </span>
                     ))}
+                    {hoverInfo.headerPct != null && (
+                      <span className={masteryTooltipInfo}>
+                        <button
+                          type="button"
+                          className={hintInfoIcon}
+                          aria-label="How Worldly score is weighted"
+                        >
+                          i
+                        </button>
+                        <span role="tooltip" className={masteryTooltipInfoTip}>
+                          <span className="mb-1 block text-[0.68rem] font-semibold uppercase tracking-wide text-text-muted">
+                            Worldly mix
+                          </span>
+                          {WORLDLY_MIX_BREAKDOWN.map((row) => (
+                            <span key={row.key}>
+                              <span className={masteryTooltipInfoRow}>
+                                {row.label}
+                                <em>{row.pct}%</em>
+                              </span>
+                              {row.parts ? (
+                                <span className="mb-0.5 block text-[0.68rem] text-text-muted">
+                                  {row.parts.map((part) => `${part.label} ${part.pct}%`).join(" · ")}
+                                </span>
+                              ) : null}
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

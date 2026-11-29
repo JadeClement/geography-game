@@ -2,7 +2,7 @@ import "react-native-gesture-handler";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Colors } from "../constants/theme";
@@ -10,6 +10,7 @@ import { AuthProvider, useAuth } from "../lib/auth/context";
 import { setupNotificationHandlers } from "../lib/notifications/handlers";
 import {
   ensureStreakReminderScheduled,
+  syncPushRegistration,
 } from "../lib/notifications/setup";
 import {
   cacheCountriesFromJSON,
@@ -24,6 +25,17 @@ import countriesManifest from "../assets/data/countries.json";
 import { DEFAULT_LEARN_LEVEL } from "@worldly/constants";
 import { computeWorldlyScoreFromMastery } from "@worldly/core/worldlyScore";
 import { useSettingsStore } from "../store/settingsStore";
+
+// Register the home-screen widget with the native module (iOS only).
+// Missing native module = this JS ship is newer than the installed binary;
+// ignore until the next native rebuild that includes expo-widgets.
+if (Platform.OS === "ios") {
+  try {
+    require("../widgets/StreakWidget");
+  } catch {
+    // Expo Go / outdated dev client — widget registration skipped
+  }
+}
 
 function RootNavigator() {
   const { isLoading, isAuthenticated } = useAuth();
@@ -52,7 +64,10 @@ function RootNavigator() {
 
   useEffect(() => {
     if (isLoading) return;
-    const inAuth = segments[0] === "(auth)";
+    const root = segments[0];
+    // During stack transitions segments can briefly be empty — don't redirect then.
+    if (root == null) return;
+    const inAuth = root === "(auth)";
     if (!isAuthenticated && !inAuth) {
       router.replace("/(auth)/login");
     } else if (isAuthenticated && inAuth) {
@@ -71,6 +86,9 @@ function RootNavigator() {
           (countriesManifest as any).countries || []
         );
       }
+
+      await syncPushRegistration();
+
       try {
         const pending = await getPendingAnswers();
         for (const row of pending) {
@@ -138,8 +156,10 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="explore" />
+        <Stack.Screen name="go" />
         <Stack.Screen name="game/session" />
         <Stack.Screen name="profile/index" options={{ presentation: "modal" }} />
+        <Stack.Screen name="visited" options={{ presentation: "modal" }} />
       </Stack>
     </>
   );

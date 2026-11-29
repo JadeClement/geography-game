@@ -30,7 +30,6 @@ export async function POST(request) {
 
   try {
     const userId = session.user.id;
-    const before = await getStreakForUser(userId);
     const { recorded } = await recordPracticeSession(userId);
     const totalSessions = await incrementSessionCount(userId);
     const streak = await getStreakForUser(userId);
@@ -38,11 +37,7 @@ export async function POST(request) {
     setTimeout(() => {
       (async () => {
         try {
-          await checkAndNotifyStreakMilestone(
-            userId,
-            streak.currentStreak,
-            before.currentStreak
-          );
+          await checkAndNotifyStreakMilestone(userId, streak.currentStreak);
         } catch (err) {
           console.error("[push] streak milestone failed:", err);
         }

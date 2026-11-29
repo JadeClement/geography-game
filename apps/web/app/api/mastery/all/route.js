@@ -3,11 +3,12 @@ import { getCountryStatsForUser, getUserTotalSessions } from "@/lib/db";
 import { groupMasteryEntriesByMode } from "@/lib/mastery";
 import { computeWorldlyScoreFromMastery } from "@/lib/worldlyScore";
 import { getCountryIdsForRegion } from "@/lib/regions";
+import { getMobileSession } from "@/lib/mobile-auth";
 
 const WORLD_COUNTRY_IDS = getCountryIdsForRegion("world");
 
-export async function GET() {
-  const session = await auth();
+export async function GET(request) {
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

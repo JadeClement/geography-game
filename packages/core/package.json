@@ -25,6 +25,7 @@
     "./learn/questionTypes": "./learn/questionTypes.js",
     "./geo/silhouette": "./geo/silhouette.js",
     "./geo/distance": "./geo/distance.js",
+    "./geo/reverseGeocode": "./geo/reverseGeocode.js",
     "./learn/questionGenerator": "./learn/questionGenerator.js",
     "./learn/sessionSequencer": "./learn/sessionSequencer.js",
     "./learn/challengeLevel": "./learn/challengeLevel.js",

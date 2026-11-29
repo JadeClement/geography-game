@@ -18,7 +18,7 @@ export async function POST(request) {
 
   try {
     const userId = session.user.id;
-    const { isPremium, localDate, cap } = await loadLearnQuotaContext(userId, body?.timezone);
+    const { isPremium, accessSource, localDate, cap } = await loadLearnQuotaContext(userId, body?.timezone);
 
     if (isPremium) {
       // Unlimited — still counted, for telemetry only.
@@ -26,6 +26,7 @@ export async function POST(request) {
       return Response.json({
         allowed: true,
         isPremium: true,
+        accessSource,
         sessionsUsedToday: usage?.sessionCount ?? null,
         cap: null,
         sessionsRemaining: null,

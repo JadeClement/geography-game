@@ -997,6 +997,83 @@ export async function deleteUserPracticeData(userId) {
   }
 }
 
+// ── Visited countries (photo-derived "have you been there" layer) ───────────
+// Fully independent from country_stats / mastery — never joined with or
+// influenced by EMA/Worldly-score reads. See Section on visited_countries.
+
+const VISITED_RETURNING = `
+  country_id AS "countryId",
+  source,
+  first_seen AS "firstSeen",
+  evidence_count AS "evidenceCount",
+  confirmed,
+  updated_at AS "updatedAt",
+  created_at AS "createdAt"
+`;
+
+export async function getVisitedCountriesForUser(userId) {
+  const result = await query(
+    `SELECT ${VISITED_RETURNING}
+     FROM visited_countries
+     WHERE user_id = $1
+     ORDER BY country_id`,
+    [userId]
+  );
+  return result.rows;
+}
+
+/**
+ * Upsert one visited country. Evidence accumulates across syncs (a later
+ * scan can add to an earlier one); `firstSeen` keeps the earliest date seen;
+ * `confirmed` only ever moves false → true (a manual source, or cumulative
+ * evidence_count >= 2, always confirms — it never un-confirms).
+ */
+export async function upsertVisitedCountry({
+  userId,
+  countryId,
+  source,
+  firstSeen = null,
+  evidenceCount = 1,
+  confirmed = false,
+}) {
+  const initialConfirmed =
+    source === "manual" || confirmed || evidenceCount >= 2;
+
+  const result = await query(
+    `INSERT INTO visited_countries (
+       id, user_id, country_id, source, first_seen, evidence_count, confirmed
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (user_id, country_id) DO UPDATE SET
+       evidence_count = visited_countries.evidence_count + EXCLUDED.evidence_count,
+       first_seen = LEAST(
+         COALESCE(visited_countries.first_seen, EXCLUDED.first_seen),
+         COALESCE(EXCLUDED.first_seen, visited_countries.first_seen)
+       ),
+       confirmed = visited_countries.confirmed
+         OR EXCLUDED.confirmed
+         OR visited_countries.source = 'manual'
+         OR EXCLUDED.source = 'manual'
+         OR (visited_countries.evidence_count + EXCLUDED.evidence_count) >= 2,
+       updated_at = NOW()
+     RETURNING ${VISITED_RETURNING}`,
+    [randomUUID(), userId, countryId, source, firstSeen, evidenceCount, initialConfirmed]
+  );
+  return result.rows[0];
+}
+
+export async function deleteVisitedCountriesForUser(userId) {
+  await query(`DELETE FROM visited_countries WHERE user_id = $1`, [userId]);
+}
+
+/** Dismiss/remove a single country (e.g. a pending-review false positive). */
+export async function deleteVisitedCountry(userId, countryId) {
+  await query(
+    `DELETE FROM visited_countries WHERE user_id = $1 AND country_id = $2`,
+    [userId, countryId]
+  );
+}
+
 /**
  * deprecated — superseded by per-country EMA tier selection.
  * @returns {{ workingTier: number, momentum: number, recentOutcomes: object[] }}
@@ -1078,7 +1155,8 @@ const USER_BILLING_FIELDS = `
   stripe_customer_id AS "stripeCustomerId",
   stripe_subscription_id AS "stripeSubscriptionId",
   subscription_status AS "subscriptionStatus",
-  subscription_current_period_end AS "subscriptionCurrentPeriodEnd"
+  subscription_current_period_end AS "subscriptionCurrentPeriodEnd",
+  comp_access_until AS "compAccessUntil"
 `;
 
 export async function getUserBillingState(userId) {
@@ -1087,6 +1165,30 @@ export async function getUserBillingState(userId) {
     [userId]
   );
   return result.rows[0] ?? null;
+}
+
+/**
+ * Grant (Date) or revoke (null) complimentary Learn+ by email. Admin-only —
+ * called from scripts/comp-access.js, never from a route.
+ * @returns {Promise<{ email: string, compAccessUntil: Date | null } | null>}
+ */
+export async function setCompAccessByEmail(email, until) {
+  const result = await query(
+    `UPDATE users SET comp_access_until = $2
+     WHERE LOWER(email) = LOWER($1)
+     RETURNING email, comp_access_until AS "compAccessUntil"`,
+    [email, until]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function listCompAccessUsers() {
+  const result = await query(
+    `SELECT email, comp_access_until AS "compAccessUntil"
+     FROM users WHERE comp_access_until IS NOT NULL
+     ORDER BY comp_access_until DESC`
+  );
+  return result.rows;
 }
 
 // Caller must validate `timeZone` (isValidTimeZone) — it is client-reported.

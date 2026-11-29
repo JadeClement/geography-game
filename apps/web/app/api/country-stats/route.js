@@ -8,6 +8,7 @@ import { GAME_MODES } from "@/lib/regions";
 import { getMobileSession } from "@/lib/mobile-auth";
 import {
   checkAndNotifyFriendOvertake,
+  checkAndNotifyStreakMilestone,
   computeWorldlyScoreForUser,
 } from "@/lib/push-notifications";
 import countriesManifest from "@/data/countries.json";
@@ -170,15 +171,18 @@ export async function POST(request) {
 
     // Idempotent per day (upsert), so recording on every round is safe and
     // keeps the user's daily practice streak up to date.
-    await recordPracticeSession(userId);
+    const { recorded } = await recordPracticeSession(userId);
 
-    // Fire-and-forget friend overtake push — never delay the API response.
+    // Fire-and-forget friend overtake / streak milestone push — never delay the API response.
     setTimeout(() => {
       (async () => {
         try {
           const { currentStreak } = await getStreakForUser(userId);
           const worldlyScore = await computeWorldlyScoreForUser(userId);
           await checkAndNotifyFriendOvertake(userId, currentStreak, worldlyScore);
+          if (recorded) {
+            await checkAndNotifyStreakMilestone(userId, currentStreak);
+          }
         } catch (err) {
           console.error("[push] overtake check failed:", err);
         }

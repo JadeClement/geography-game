@@ -444,7 +444,7 @@ export default function StartScreen({ onStart, gameReady = false, countries = []
                 </button>
               </p>
             )}
-            {learnQuota?.isPremium && (
+            {learnQuota?.isPremium && learnQuota.accessSource !== "comp" && (
               <button
                 type="button"
                 className={cn(linkBtn, "text-sm text-text-muted")}

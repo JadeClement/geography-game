@@ -6,10 +6,11 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { api } from "../api";
+import { api, setUnauthorizedHandler } from "../api";
 import { tokenStorage } from "./tokenStorage";
 import { clearLocalUserData } from "../storage/db";
 import { useSettingsStore } from "../../store/settingsStore";
+import { useVisitedStore } from "../../store/visitedStore";
 
 export type MobileUser = {
   id: string;
@@ -52,6 +53,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshUser = useCallback(async () => {
     const me = await api.getMe();
     setUser(me.user as MobileUser);
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+    });
+    return () => setUnauthorizedHandler(null);
   }, []);
 
   useEffect(() => {
@@ -153,6 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // The server already deleted the account. Still sign this device out.
     }
+    useVisitedStore.getState().clearAll();
     useSettingsStore.getState().setBiometricEnabled(false);
     setUser(null);
   }, []);

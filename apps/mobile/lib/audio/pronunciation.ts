@@ -1,10 +1,10 @@
-import { Audio } from "expo-av";
+import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 
 const BASE_URL =
   process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "") ||
   "http://localhost:3000";
 
-const cache = new Map<string, Audio.Sound>();
+const cache = new Map<string, AudioPlayer>();
 
 /**
  * Stream pronunciation MP3s from the web app's public/audio/ directory.
@@ -34,7 +34,7 @@ export async function playPronunciation(
     if (firstKey) {
       const firstSound = cache.get(firstKey);
       try {
-        await firstSound?.unloadAsync();
+        firstSound?.release();
       } catch {
         // ignore
       }
@@ -44,17 +44,13 @@ export async function playPronunciation(
 
   let sound = cache.get(cacheKey);
   if (!sound) {
-    const { sound: s } = await Audio.Sound.createAsync(
-      { uri: url },
-      { shouldPlay: false }
-    );
-    sound = s;
+    sound = createAudioPlayer({ uri: url });
     cache.set(cacheKey, sound);
   }
 
   try {
-    await sound.setPositionAsync(0);
-    await sound.playAsync();
+    await sound.seekTo(0);
+    sound.play();
   } catch {
     // network / decode failure — silent
   }
@@ -63,7 +59,7 @@ export async function playPronunciation(
 export async function unloadPronunciationCache(): Promise<void> {
   for (const sound of cache.values()) {
     try {
-      await sound.unloadAsync();
+      sound.release();
     } catch {
       // ignore
     }

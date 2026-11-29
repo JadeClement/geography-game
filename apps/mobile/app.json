@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Worldly",
-    "slug": "worldly-app",
+    "slug": "worldly",
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "worldly",
@@ -13,23 +13,43 @@
     },
     "ios": {
       "bundleIdentifier": "app.beworldly.app",
+      "buildNumber": "1",
       "supportsTablet": false,
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Sign in faster with Face ID"
+        "NSFaceIDUsageDescription": "Sign in faster with Face ID",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "app.beworldly.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#0B1A2C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
     },
     "plugins": [
       "expo-router",
-      "expo-notifications",
+      "expo-dev-client",
+      [
+        "expo-notifications",
+        {
+          "color": "#0B1A2C",
+          "defaultChannel": "default",
+          "enableBackgroundRemoteNotifications": true
+        }
+      ],
       "expo-secure-store",
       "expo-local-authentication",
       [
@@ -37,10 +57,54 @@
         {
           "enableFTS": false
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Worldly scans your photos on-device to find countries you've visited. Nothing is uploaded — only a country code and date ever leave your phone.",
+          "savePhotosPermission": false,
+          "isAccessMediaLocationEnabled": true,
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      "expo-sharing",
+      "expo-audio",
+      [
+        "@rnmapbox/maps",
+        {
+          "RNMapboxMapsVersion": "11.23.1"
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "app.beworldly.app.widgets",
+          "groupIdentifier": "group.app.beworldly.app",
+          "widgets": [
+            {
+              "name": "StreakWidget",
+              "displayName": "Streak",
+              "description": "Your Worldly day streak",
+              "ios": {
+                "supportedFamilies": ["systemSmall"],
+                "contentMarginsDisabled": true
+              }
+            }
+          ]
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "73fcea1e-5fad-4243-9994-ab2088f091e3"
+      }
+    },
+    "owner": "jadeclement-teamofone"
   }
 }

@@ -35,6 +35,7 @@ export async function sendPushNotification(tokens, message) {
       data: message.data || {},
       badge: message.badge,
       sound: "default",
+      channelId: "default",
     }));
 
     const res = await fetch(EXPO_PUSH_URL, {
@@ -53,6 +54,20 @@ export async function sendPushNotification(tokens, message) {
 
     const { data: tickets } = await res.json();
     results.push(...(tickets || []));
+
+    const invalid = [];
+    for (let i = 0; i < (tickets || []).length; i++) {
+      if (tickets[i]?.details?.error === "DeviceNotRegistered" && chunk[i]) {
+        invalid.push(chunk[i]);
+      }
+    }
+    if (invalid.length) {
+      await query(`DELETE FROM push_tokens WHERE token = ANY($1::text[])`, [
+        invalid,
+      ]).catch((err) => {
+        console.error("[push] failed to prune tokens:", err.message);
+      });
+    }
   }
 
   return results;
@@ -185,23 +200,33 @@ export async function checkAndNotifyFriendOvertake(
   }
 }
 
-export async function checkAndNotifyStreakMilestone(
-  userId,
-  newStreak,
-  prevStreak
-) {
+export async function checkAndNotifyStreakMilestone(userId, newStreak) {
   try {
     if (!STREAK_MILESTONES.includes(newStreak)) return;
-    if (prevStreak >= newStreak) return;
 
     const tokens = await getUserTokens(userId);
     if (!tokens.length) return;
+
+    const result = await query(
+      `SELECT COALESCE(MAX(last_milestone_notified), 0)::int AS prev
+       FROM push_tokens WHERE user_id = $1`,
+      [userId]
+    );
+    const prevNotified = Number(result.rows[0]?.prev) || 0;
+    if (prevNotified >= newStreak) return;
 
     await sendPushNotification(tokens, {
       title: `🔥 ${newStreak}-day streak!`,
       body: `You've practiced Worldly for ${newStreak} days in a row. Impressive.`,
       data: { type: "streak_milestone" },
     });
+
+    await query(
+      `UPDATE push_tokens
+       SET last_milestone_notified = $2
+       WHERE user_id = $1`,
+      [userId, newStreak]
+    );
   } catch (err) {
     console.error("[push] streak milestone failed:", err);
   }

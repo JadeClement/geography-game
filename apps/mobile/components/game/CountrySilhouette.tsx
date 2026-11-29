@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { geometryToFittedPath } from "@worldly/core/geo/silhouette";
-import geojson from "../../assets/geo/countries.geojson";
+import geojson from "../../assets/geo/countries.geo.json";
 import { Colors } from "../../constants/theme";
 
 const FILL = {

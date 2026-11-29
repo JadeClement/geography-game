@@ -69,6 +69,40 @@ export const ALL_VISUAL = {
   soft: "rgba(94, 234, 212, 0.16)",
 };
 
+/** Grouped Learn-only row on the All-tab tooltip: facts + comparisons + neighbors. */
+export const FACTS_GROUP = "facts";
+
+export const FACTS_GROUP_DOMAINS = ["facts", "statistics", "neighbors"];
+
+export const FACTS_VISUAL = {
+  label: "Facts",
+  accent: "#38bdf8",
+  soft: "rgba(56, 189, 248, 0.16)",
+};
+
+function domainWeightPct(domain) {
+  return displayPercent(WORLDLY_DOMAIN_WEIGHTS[domain] ?? 0);
+}
+
+/** All-tab hover: how the visible rows mix into the country Worldly score. */
+export const WORLDLY_MIX_BREAKDOWN = [
+  { key: GAME_MODES.COUNTRIES, label: "Countries", pct: domainWeightPct("location") },
+  { key: GAME_MODES.CAPITALS, label: "Capitals", pct: domainWeightPct("capital") },
+  { key: GAME_MODES.FLAGS, label: "Flags", pct: domainWeightPct("flag") },
+  {
+    key: FACTS_GROUP,
+    label: "Facts",
+    pct: displayPercent(
+      FACTS_GROUP_DOMAINS.reduce((sum, domain) => sum + (WORLDLY_DOMAIN_WEIGHTS[domain] ?? 0), 0)
+    ),
+    parts: [
+      { key: "neighbors", label: SKILL_DOMAIN_LABELS.neighbors, pct: domainWeightPct("neighbors") },
+      { key: "statistics", label: SKILL_DOMAIN_LABELS.statistics, pct: domainWeightPct("statistics") },
+      { key: "facts", label: SKILL_DOMAIN_LABELS.facts, pct: domainWeightPct("facts") },
+    ],
+  },
+];
+
 /** Numeric feature-state for map paint: 0 unseen, 1 spotted, 2 located, 3 worldly. */
 export const TIER_STATE = {
   [MASTERY_TIERS.NONE]: 0,
@@ -99,24 +133,78 @@ export function paintScoreForTab(mode, domainScores = {}) {
 }
 
 /**
- * Tooltip rows for a country on the active tab. All leads with the
- * domain-weighted EMA, then Countries / Capitals / Flags. Other tabs
- * show only that tab's domain. Started-but-zero scores display as 1%.
+ * Weighted blend of facts, comparisons (statistics), and neighbors.
+ * Relative weights match WORLDLY_DOMAIN_WEIGHTS so All-tab rows recompose
+ * the country Worldly score (0.35 + 0.15 + 0.10 + 0.40).
+ */
+export function factsGroupScore(domainScores = {}) {
+  let total = 0;
+  let weightSum = 0;
+  for (const domain of FACTS_GROUP_DOMAINS) {
+    const weight = WORLDLY_DOMAIN_WEIGHTS[domain] ?? 0;
+    total += (Number(domainScores?.[domain]) || 0) * weight;
+    weightSum += weight;
+  }
+  return weightSum > 0 ? total / weightSum : 0;
+}
+
+export function factsGroupStarted(stats = []) {
+  return FACTS_GROUP_DOMAINS.some((domain) => countryStartedForDomain(domain, stats));
+}
+
+/**
+ * Tooltip rows for a country on the active tab. All leads with a header
+ * Worldly percent (shown next to the country name, unlabeled), then
+ * Countries / Capitals / Flags / Facts. Facts blends facts, comparisons,
+ * and neighbors. Other tabs show only that tab's domain. Started-but-zero
+ * scores display as 1%.
  */
 export function tooltipRowsForTab(mode, domainScores = {}, stats = []) {
-  const tabs = mode === ALL_MODE ? [ALL_MODE, ...MASTERY_MODES] : [mode];
-  return tabs.map((tab) => {
-    const visual = getModeVisual(tab);
-    return {
-      key: tab,
-      label: tab === ALL_MODE ? "Worldly" : visual.label,
+  if (mode !== ALL_MODE) {
+    const visual = getModeVisual(mode);
+    return [
+      {
+        key: mode,
+        label: visual.label,
+        pct: countryDisplayPercent(
+          paintScoreForTab(mode, domainScores),
+          countryStartedForTab(mode, stats)
+        ),
+        accent: visual.accent,
+      },
+    ];
+  }
+
+  return [
+    {
+      key: ALL_MODE,
+      label: "Worldly",
+      header: true,
       pct: countryDisplayPercent(
-        paintScoreForTab(tab, domainScores),
-        countryStartedForTab(tab, stats)
+        paintScoreForTab(ALL_MODE, domainScores),
+        countryStartedForTab(ALL_MODE, stats)
       ),
-      accent: visual.accent,
-    };
-  });
+      accent: ALL_VISUAL.accent,
+    },
+    ...MASTERY_MODES.map((tab) => {
+      const visual = getModeVisual(tab);
+      return {
+        key: tab,
+        label: visual.label,
+        pct: countryDisplayPercent(
+          paintScoreForTab(tab, domainScores),
+          countryStartedForTab(tab, stats)
+        ),
+        accent: visual.accent,
+      };
+    }),
+    {
+      key: FACTS_GROUP,
+      label: FACTS_VISUAL.label,
+      pct: countryDisplayPercent(factsGroupScore(domainScores), factsGroupStarted(stats)),
+      accent: FACTS_VISUAL.accent,
+    },
+  ];
 }
 
 /**

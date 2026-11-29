@@ -78,6 +78,16 @@ export function createWorldlyClient({ baseURL, getToken, onUnauthorized }) {
     getGameTour: () => request("GET", "/api/users/game-tour"),
     completeGameTour: () => request("POST", "/api/users/game-tour"),
 
+    getVisitedCountries: () => request("GET", "/api/visited-countries"),
+    recordVisitedCountry: (payload) =>
+      request("POST", "/api/visited-countries", payload),
+    dismissVisitedCountry: (countryId) =>
+      request(
+        "DELETE",
+        `/api/visited-countries?countryId=${encodeURIComponent(countryId)}`
+      ),
+    clearVisitedCountries: () => request("DELETE", "/api/visited-countries"),
+
     deleteAccount: () => request("DELETE", "/api/users/account"),
   };
 }

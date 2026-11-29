@@ -120,7 +120,7 @@ Auth.js cookie sessions are untouched.
 - Privacy URL / App Store rate link are placeholders
 - Some friend/game component files are stubs for structure completeness
 
-## 9. Simulator commands
+## 9. Local development (custom development build)
 
 ```bash
 # Web
@@ -128,14 +128,54 @@ cd /Users/jadeclement/Developer/geography
 npm install
 npm run db:setup
 npm run dev:web
-
-# Mobile
-cd apps/mobile
-npx expo start --ios
-# or: npm run dev   (from repo root: npm run dev:mobile)
 ```
 
-Ensure `apps/mobile/.env.local` has `EXPO_PUBLIC_API_URL=http://localhost:3000` (or your LAN IP for a physical device).
+The mobile app uses `expo-dev-client`, not Expo Go. Expo Go cannot load the native
+modules this app already declares (full-access photo library, Face ID, remote
+push) and will not support a future widget extension.
+
+**Build the native client once** (repeat only when native code, a config plugin,
+or `app.json` native settings change):
+
+```bash
+cd apps/mobile
+
+# Physical iPhone (internal distribution)
+eas build --profile development --platform ios
+
+# iOS Simulator (unsigned .app — cannot be installed on a device)
+eas build --profile development-simulator --platform ios
+```
+
+Install the finished build from the EAS CLI prompt, the expo.dev dashboard, or
+Expo Orbit. Then start Metro against the custom client:
+
+```bash
+cd apps/mobile
+npx expo start --dev-client
+# or: npm run dev:client
+# or from repo root: npm run dev:mobile   (plain `expo start`; with
+# expo-dev-client installed this targets the custom client, not Expo Go)
+```
+
+Open the installed **Worldly** development build (not Expo Go) and connect to
+the bundler from the launcher UI. Do not scan the QR code into Expo Go.
+
+Ensure `apps/mobile/.env.local` has `EXPO_PUBLIC_API_URL=http://localhost:3000`
+(or your LAN IP for a physical device).
+
+**When you must rebuild the native client** (JS Fast Refresh is not enough):
+installing/updating a library with native code, changing `app.json` /
+config plugins / Info.plist / entitlements, adding or changing a widget/App Clip
+target (e.g. `expo-widgets` / `StreakWidget`), or upgrading the Expo SDK.
+
+### Home screen widget (iOS)
+
+After a build that includes `expo-widgets`:
+
+1. Long-press the home screen → **Edit** / **+** → search **Worldly** → add **Streak**.
+2. Open the app (signed in) or finish a Go! session so `writeWidgetData` pushes the streak.
+3. Tap the widget → opens `worldly://go` → Go! session.
 
 ## 10. Assumptions needing human verification
 
@@ -156,5 +196,5 @@ Ensure `apps/mobile/.env.local` has `EXPO_PUBLIC_API_URL=http://localhost:3000` 
 | Phase 1 turbo workspaces | Passed |
 | Phase 2 web under `apps/web` | Passed (`npm run dev:web`, pages 200) |
 | Phase 3 packages + `test:learn` (10/10) | Passed |
-| Phase 4 Expo scaffold + core screens | Scaffolded; run `npx expo start --ios` to verify on device/simulator |
+| Phase 4 Expo scaffold + core screens | Scaffolded; run a development-client build then `npx expo start --dev-client` |
 | Phase 5 full checklist | Partial — web + shared logic verified; full simulator QA remains for humans |

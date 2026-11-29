@@ -3,9 +3,10 @@ import {
   getUserGameTourCompleted,
   markUserGameTourCompleted,
 } from "@/lib/db";
+import { getMobileSession } from "@/lib/mobile-auth";
 
-export async function GET() {
-  const session = await auth();
+export async function GET(request) {
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -19,8 +20,8 @@ export async function GET() {
   }
 }
 
-export async function POST() {
-  const session = await auth();
+export async function POST(request) {
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

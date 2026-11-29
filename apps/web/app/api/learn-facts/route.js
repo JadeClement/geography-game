@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { getSeenFactIndices, recordFactSeen } from "@/lib/db";
 import countriesManifest from "@/data/countries.json";
+import { getMobileSession } from "@/lib/mobile-auth";
 
 const ENABLED_COUNTRY_IDS = new Set(
   countriesManifest.countries.filter((country) => country.enabled).map((country) => country.iso3)
@@ -20,7 +21,7 @@ const FACT_COUNTS = new Map(
  * un-personalized), so the fact modal degrades gracefully for guests.
  */
 export async function GET(request) {
-  const session = await auth();
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ seen: {} });
   }
@@ -52,7 +53,7 @@ export async function GET(request) {
  * Marks a real (non-synthetic) fact as seen for the signed-in user.
  */
 export async function POST(request) {
-  const session = await auth();
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

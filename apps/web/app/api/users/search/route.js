@@ -1,12 +1,13 @@
 import { auth } from "@/auth";
 import { searchUsersByUsernamePrefix } from "@/lib/db";
 import { normalizeUsername } from "@/lib/usernames";
+import { getMobileSession } from "@/lib/mobile-auth";
 
 const MIN_QUERY_LENGTH = 2;
 const MAX_RESULTS = 20;
 
 export async function GET(request) {
-  const session = await auth();
+  const session = (await auth()) || (await getMobileSession(request));
   if (!session?.user?.id) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

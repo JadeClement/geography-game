@@ -81,8 +81,15 @@ export async function syncPendingGuestGame({ onRoundRecorded } = {}) {
       return { synced: false, saveResult: null };
     }
 
+    // Recorded one round at a time, persisting the shrinking remainder after each
+    // success — if a later round's POST throws (e.g. a network blip), only the
+    // rounds that actually failed stay in storage, so a retry can't re-send rounds
+    // that were already recorded server-side.
+    let remainingRounds = pending.rounds;
     for (const round of pending.rounds) {
       const response = await recordCountryStat(round);
+      remainingRounds = remainingRounds.slice(1);
+      writePending({ rounds: remainingRounds, score: pending.score });
       if (response?.stat) {
         for (const listener of roundListeners) {
           listener(response.stat);

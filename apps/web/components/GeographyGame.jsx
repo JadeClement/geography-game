@@ -383,6 +383,8 @@ export default function GeographyGame() {
   const [learnLandlockedReveal, setLearnLandlockedReveal] = useState(null);
   // Highlight wrongs ("which country is highlighted"): correct + guessed titles.
   const [learnHighlightWrongReveal, setLearnHighlightWrongReveal] = useState(null);
+  // Capital map choice: the right country turns green once the answer is correct.
+  const [learnHighlightCorrectId, setLearnHighlightCorrectId] = useState(null);
   // Borderless map / shape-drop: green target, optional red click, miss line + km.
   const [learnDistanceReveal, setLearnDistanceReveal] = useState(null);
   // Soft miss on map-click: toast names the clicked country; map stays clickable.
@@ -2194,6 +2196,7 @@ export default function GeographyGame() {
     setLearnAreaCompareReveal(null);
     setLearnLandlockedReveal(null);
     setLearnHighlightWrongReveal(null);
+    setLearnHighlightCorrectId(null);
     setLearnDistanceReveal(null);
     setLearnAwaitingRetry(false);
     setLearnRetryMessage(null);
@@ -2652,8 +2655,14 @@ export default function GeographyGame() {
           return;
         }
         // Capital map choice: pause so the learner can read which country
-        // owns the named capital before the next question.
+        // owns the named capital before the next question. Paint that country
+        // green; the other highlighted choices stay yellow.
         if (question?.type === "capital_map_choice") {
+          const correctId =
+            typeof question.correctAnswer === "string" && question.correctAnswer
+              ? question.correctAnswer
+              : question.countryId;
+          setLearnHighlightCorrectId(correctId ?? null);
           learnAwaitingContinueRef.current = true;
           setLearnAwaitingContinue(true);
           setLearnContinueMessage(
@@ -4275,6 +4284,15 @@ export default function GeographyGame() {
     }
     return { foundIds: learnNeighborPaintIds, missedIds: [], wrongIds: [] };
   }, [learnNeighborRevealActive, learnNeighborPaint, learnNeighborPaintIds]);
+  const mapCorrectCountryIds = useMemo(() => {
+    if (
+      !learnHighlightCorrectId ||
+      mapNeighborPaint.foundIds.includes(learnHighlightCorrectId)
+    ) {
+      return mapNeighborPaint.foundIds;
+    }
+    return [...mapNeighborPaint.foundIds, learnHighlightCorrectId];
+  }, [mapNeighborPaint, learnHighlightCorrectId]);
   const mapFilledCountryIds = learnNeighborRevealActive ? [] : filledCountryIds;
   // Learn only uses showColor for the neighbor-teach step. Gate it on that flag so
   // a stale id list can't leave the "Y" country painted after Continue.
@@ -5020,7 +5038,7 @@ export default function GeographyGame() {
                   showColorCountryIds={mapShowColorCountryIds}
                   filledCountryIds={mapFilledCountryIds}
                   secondTryCountryIds={secondTryCountryIds}
-                  correctCountryIds={mapNeighborPaint.foundIds}
+                  correctCountryIds={mapCorrectCountryIds}
                   missedCountryIds={mapNeighborPaint.missedIds}
                   neighborWrongIds={mapNeighborPaint.wrongIds}
                   highlightTargetCountryId={highlightTargetCountryId}
@@ -5052,7 +5070,7 @@ export default function GeographyGame() {
                   showColorCountryIds={mapShowColorCountryIds}
                   filledCountryIds={mapFilledCountryIds}
                   secondTryCountryIds={secondTryCountryIds}
-                  correctCountryIds={mapNeighborPaint.foundIds}
+                  correctCountryIds={mapCorrectCountryIds}
                   missedCountryIds={mapNeighborPaint.missedIds}
                   neighborWrongIds={mapNeighborPaint.wrongIds}
                   highlightTargetCountryId={highlightTargetCountryId}
