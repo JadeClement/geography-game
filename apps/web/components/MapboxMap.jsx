@@ -1129,6 +1129,7 @@ function syncSmallCountryFeatureStates(
     showColorCountryIds,
     filledCountryIds,
     secondTryCountryIds = [],
+    highlightCountryId = null,
   }
 ) {
   if (!map.getSource("small-countries") || !smallCountriesGeojson?.features?.length) {
@@ -1140,19 +1141,25 @@ function syncSmallCountryFeatureStates(
   const showColorSet = new Set(showColorCountryIds);
   const filledSet = new Set(filledCountryIds);
   const secondTrySet = new Set(secondTryCountryIds);
+  const highlightSet = new Set(highlightIdList(highlightCountryId));
 
   for (const feature of smallCountriesGeojson.features) {
     const id = feature.properties.id;
-    map.setFeatureState(
-      { source: "small-countries", id },
-      {
-        wrong: wrongSet.has(id),
-        flashWrong: flashWrongSet.has(id),
-        showColor: showColorSet.has(id),
-        filled: filledSet.has(id),
-        secondTry: secondTrySet.has(id),
-      }
-    );
+    const state = {
+      wrong: wrongSet.has(id),
+      flashWrong: flashWrongSet.has(id),
+      showColor: showColorSet.has(id),
+      filled: filledSet.has(id),
+      secondTry: secondTrySet.has(id),
+    };
+    // Prompt highlights live on this source, separate from the country fill.
+    // Leave the active subject alone so its pulse isn't reset; turn every other
+    // dot off so a previous question's island can't stay yellow.
+    if (!highlightSet.has(id)) {
+      state.highlight = false;
+      state.highlightPulse = 0;
+    }
+    map.setFeatureState({ source: "small-countries", id }, state);
   }
 }
 
@@ -1582,15 +1589,26 @@ export default function MapboxMap({
 
     const handleViewChangeForCircles = () => {
       refreshSmallCountryCircles();
-      const highlightId = highlightSmallCircleIdRef.current;
-      for (const id of highlightIdList(highlightId)) {
-        if (map.getSource("small-countries")) {
-          map.setFeatureState(
-            { source: "small-countries", id },
-            { highlight: true, highlightPulse: 1 }
-          );
-        }
+      if (!map.getSource("small-countries")) return;
+      // highlightCountryIdRef is updated during render. The circle ref lags
+      // until the highlight effect, and this zoom/moveend handler often runs
+      // first — re-lighting the previous question's island if we trust it.
+      const currentIds = highlightIdList(highlightCountryIdRef.current);
+      const currentSet = new Set(currentIds);
+      for (const id of highlightIdList(highlightSmallCircleIdRef.current)) {
+        if (!id || currentSet.has(id)) continue;
+        map.setFeatureState(
+          { source: "small-countries", id },
+          { highlight: false, highlightPulse: 0 }
+        );
       }
+      for (const id of currentIds) {
+        map.setFeatureState(
+          { source: "small-countries", id },
+          { highlight: true, highlightPulse: 1 }
+        );
+      }
+      highlightSmallCircleIdRef.current = highlightCountryIdRef.current ?? null;
     };
 
     map.on("load", () => {
@@ -1901,7 +1919,10 @@ export default function MapboxMap({
         }
         const smallData = smallCountriesGeojsonRef.current;
         if (smallData && map.getSource("small-countries")) {
-          syncSmallCountryFeatureStates(map, smallData, paint);
+          syncSmallCountryFeatureStates(map, smallData, {
+            ...paint,
+            highlightCountryId: highlightId,
+          });
         }
         if (highlightId && map.getLayer("country-highlight")) {
           map.setFilter("country-highlight", highlightLayerFilter(highlightId));
@@ -1966,6 +1987,7 @@ export default function MapboxMap({
         showColorCountryIds,
         filledCountryIds,
         secondTryCountryIds,
+        highlightCountryId,
       });
       applyNeighborTeachOverlays(map, {
         correctCountryIds,
@@ -2290,6 +2312,14 @@ export default function MapboxMap({
     fillFlashIntervalRef.current = setInterval(() => {
       const activeMap = mapRef.current;
       if (!activeMap?.getLayer?.("country-highlight")) return;
+      // A tick queued before the question changed must not repaint the
+      // previous country. The render ref is already the new subject.
+      if (
+        highlightIdList(highlightCountryIdRef.current).join("\0") !== highlightKey
+      ) {
+        setSmallCircleHighlights(highlightCountryId, false);
+        return;
+      }
       visible = !visible;
       try {
         activeMap.setPaintProperty(
