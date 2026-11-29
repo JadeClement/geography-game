@@ -76,6 +76,12 @@ export default function LearnRoundOverlay({
   const inlineContinue = question.answerType === "text_entry";
   const showFooter =
     (awaitingContinue || awaitingRetry) && !(inlineContinue && awaitingContinue);
+  // Text choices sit four-across. The compact prompt card is too narrow for a
+  // capital like Yamoussoukro, so those questions use a wider card.
+  const wideTextChoices =
+    question.answerType === "multiple_choice" &&
+    question.type !== "flag_identification" &&
+    question.type !== "shape_identification";
 
   return (
     <div
@@ -97,10 +103,14 @@ export default function LearnRoundOverlay({
           isTop
             ? question.answerType === "shape_drop"
               ? "max-w-[min(100%,42rem)]"
-              : "max-w-md"
+              : wideTextChoices
+                ? "max-w-2xl"
+                : "max-w-md"
             : question.answerType === "drag_pie"
               ? "max-h-full max-w-xl"
-              : "max-h-full max-w-lg",
+              : wideTextChoices
+                ? "max-h-full max-w-2xl"
+                : "max-h-full max-w-lg",
           shapeDragging && "invisible pointer-events-none"
         )}
       >
