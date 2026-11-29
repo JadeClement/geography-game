@@ -8,6 +8,7 @@ import {
   learnMultiSelectGrid,
   learnQuestion,
 } from "@/lib/learnUi";
+import ChoiceLabel from "./ChoiceLabel";
 import ClueButton from "./ClueButton";
 import LearnPromptBar from "./LearnPromptBar";
 
@@ -140,12 +141,12 @@ export default function MultiSelectQuestion({
               aria-pressed={isSelected}
             >
               {src ? (
-                <span className="flex min-w-0 flex-col items-center gap-1.5">
+                <span className="flex w-full min-w-0 flex-col items-center gap-1.5">
                   <img src={src} alt="" className={learnChoiceFlag} draggable={false} />
-                  <span className="leading-tight">{option.label}</span>
+                  <ChoiceLabel>{option.label}</ChoiceLabel>
                 </span>
               ) : (
-                <span className="leading-tight">{option.label}</span>
+                <ChoiceLabel>{option.label}</ChoiceLabel>
               )}
             </button>
           );

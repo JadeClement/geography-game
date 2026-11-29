@@ -39,7 +39,7 @@ export const learnChoiceGrid = "grid grid-cols-2 gap-3 md:grid-cols-4";
 export const learnMultiSelectGrid = "grid grid-cols-2 gap-3 md:grid-cols-3";
 
 const choiceBase = cn(
-  "flex min-h-[3.25rem] min-w-0 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-md border px-4 py-3",
+  "flex min-h-[3.25rem] min-w-0 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-md border px-3 py-3",
   "text-center text-base font-semibold shadow-sm transition-[border-color,background,box-shadow,transform] duration-150 ease-out",
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
 );
