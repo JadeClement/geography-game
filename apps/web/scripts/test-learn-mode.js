@@ -49,6 +49,7 @@ import {
 } from "@/lib/learn/religionPie";
 import {
   buildLearnWrongReveal,
+  formatCapitalMapChoiceMessage,
   classifyNeighborTeachPaint,
   getNeighborIdsForQuestion,
   getNeighborTeachExtraCountries,
@@ -1617,6 +1618,7 @@ test("capital-map-choice is a Tier 4 labeled four-country map pick", () => {
   );
   assert.equal(question.mapConfig?.display, "highlight");
   assert.equal(question.mapConfig?.showLabels, true);
+  assert.equal(question.mapConfig?.keepOverlay, true);
   const ids = question.options.map((option) => option.value);
   assert.equal(new Set(ids).size, 4);
   assert.ok(ids.includes("FRA"));
@@ -1660,17 +1662,54 @@ test("wrong capital-map-click names the true capital pairing", () => {
   assert.equal(reveal.message, "Paris is the capital of France.");
 });
 
-test("wrong capital-map-choice names the true capital pairing", () => {
+test("wrong capital-map-choice names the true pairing and the clicked country", () => {
   const question = {
     type: "capital_map_choice",
     countryId: "FRA",
     correctAnswer: "FRA",
     answerType: "map_click",
+    mapConfig: {
+      display: "highlight",
+      highlightIds: ["FRA", "DEU", "ITA", "ESP"],
+      showLabels: true,
+      keepOverlay: true,
+    },
   };
   const reveal = buildLearnWrongReveal(question, ENABLED_BY_ID, {
     selectedValue: "DEU",
   });
-  assert.equal(reveal.message, "Paris is the capital of France.");
+  assert.equal(
+    reveal.message,
+    "Paris is the capital of France. Berlin is the capital of Germany."
+  );
+});
+
+test("correct capital-map-choice names only the true capital pairing", () => {
+  const question = {
+    type: "capital_map_choice",
+    countryId: "FRA",
+    correctAnswer: "FRA",
+    answerType: "map_click",
+    mapConfig: { display: "highlight", highlightIds: ["FRA"], keepOverlay: true },
+  };
+  assert.equal(
+    formatCapitalMapChoiceMessage(question, ENABLED_BY_ID, "FRA"),
+    "Paris is the capital of France."
+  );
+});
+
+test("capital-map-choice miss without a capital still names the click", () => {
+  const question = {
+    type: "capital_map_choice",
+    countryId: "FRA",
+    correctAnswer: "FRA",
+  };
+  const countries = new Map(ENABLED_BY_ID);
+  countries.set("XXX", { id: "XXX", name: "Atlantis", capital: "" });
+  assert.equal(
+    formatCapitalMapChoiceMessage(question, countries, "XXX"),
+    "Paris is the capital of France. You clicked Atlantis."
+  );
 });
 
 test("wrong typed capital does not add That's-copy above Continue", () => {

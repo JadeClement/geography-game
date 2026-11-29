@@ -582,6 +582,9 @@ export function generateCapitalMapChoice(country, allCountries) {
       display: "highlight",
       highlightIds: choiceIds,
       showLabels: true,
+      // Keep the prompt card after the click so the capital pairing can sit
+      // above Continue. The camera stays on the whole region either way.
+      keepOverlay: true,
     },
   });
 }
