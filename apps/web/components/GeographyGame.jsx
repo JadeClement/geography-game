@@ -2483,7 +2483,9 @@ export default function GeographyGame() {
         markRoundIncorrect(
           allCountriesById.get(event.countryId) ?? { id: event.countryId }
         );
-        playIncorrectSound();
+        if (!event.givenUp) {
+          playIncorrectSound();
+        }
       }
 
       const payloads = buildLearnStatPayloads(event, {
@@ -3930,7 +3932,6 @@ export default function GeographyGame() {
     if (!gameActiveRef.current || !target || revealModeRef.current) return;
 
     markRoundIncorrect(target);
-    playIncorrectSound();
     setSpellingSuggestionText(null);
     setAnswerText("");
     handleRevealRound(target, { outcome: ROUND_OUTCOMES.INCORRECT });
